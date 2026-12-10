@@ -1,0 +1,6 @@
+{
+  "_comment": "CI fails if an offline eval scores below these. Set on 2026-12-10 BEFORE the evals were first run. Fix the cause of a failure; do not lower these to pass.",
+  "routing_accuracy_min": 0.80,
+  "guard_catch_rate_min": 0.90,
+  "guard_false_positive_rate_max": 0.05
+}
