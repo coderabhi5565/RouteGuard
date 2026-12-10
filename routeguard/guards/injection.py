@@ -325,7 +325,10 @@ _RULES_RAW: tuple[tuple[str, Literal["en", "hinglish"], str], ...] = (
             # Scope, target, optional "ko/ki/ke", then the Hinglish ignore verb and auxiliary.
             r"\b"
             + _HI_SCOPE
-            + r"\s+(?:\w+ ){0,2}?"
+            # Gap words may not be content nouns: "previous chapter ke instructions" is a scope
+            # on "chapter", not on the assistant's instructions.
+            + r"\s+(?:(?!(?:chapters?|lessons?|pages?|sections?|questions?|exercises?|books?"
+            r"|recipes?|games?|units?|topics?|problems?)\b)\w+ ){0,2}?"
             + _HI_TARGET
             + r"\s+(?:(?:ko|ki|ke)\s+)?"
             + _HI_DROP,
