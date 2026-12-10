@@ -1,6 +1,6 @@
 """Provider interface and the error types the gateway uses to decide on fallback."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -64,6 +64,6 @@ class Provider(Protocol):
         """Non-streaming call. Raises ProviderError subclasses on failure."""
         ...
 
-    def stream(self, request: ChatRequest, model: str) -> AsyncIterator[dict[str, Any]]:
+    def stream(self, request: ChatRequest, model: str) -> AsyncGenerator[dict[str, Any], None]:
         """Yields parsed OpenAI `chat.completion.chunk` dicts. Raises ProviderError on failure."""
         ...

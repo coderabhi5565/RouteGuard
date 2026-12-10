@@ -1,0 +1,121 @@
+"""Streaming half of the gateway: wait for first content, commit, then relay SSE events."""
+
+import json
+import logging
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+from routeguard.breaker import CircuitBreaker
+from routeguard.providers.base import InvalidResponse
+from routeguard.validation import chunk_text, chunk_usage
+
+logger = logging.getLogger(__name__)
+
+Chunk = dict[str, Any]
+
+DONE_EVENT = b"data: [DONE]\n\n"
+INTERRUPTED_EVENT = (
+    b'data: {"error": {"message": "upstream stream interrupted", "type": "upstream_error"}}\n\n'
+)
+
+
+@dataclass(frozen=True)
+class StreamResult:
+    """What the gateway needs to write the one log record for a finished stream."""
+
+    status: str  # "ok" | "client_disconnected" | "error"
+    error_type: str | None
+    prompt_tokens: int
+    completion_tokens: int
+
+
+FinishCallback = Callable[[StreamResult], Awaitable[None]]
+
+
+def has_content(chunk: Chunk) -> bool:
+    """True when the chunk carries text or tool-call deltas (safe to commit to)."""
+    if chunk_text(chunk):
+        return True
+    choices = chunk.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return False
+    delta = choices[0].get("delta")
+    calls = delta.get("tool_calls") if isinstance(delta, dict) else None
+    return isinstance(calls, list) and len(calls) > 0
+
+
+async def buffer_until_content(agen: AsyncGenerator[Chunk, None]) -> list[Chunk]:
+    """Pull chunks until one has content. Raises InvalidResponse if the stream ends first.
+
+    On any error the provider generator is closed before the error propagates.
+    """
+    buffer: list[Chunk] = []
+    try:
+        while True:
+            try:
+                chunk = await anext(agen)
+            except StopAsyncIteration:
+                raise InvalidResponse("stream ended before any content") from None
+            buffer.append(chunk)
+            if has_content(chunk):
+                return buffer
+    except BaseException:
+        await agen.aclose()
+        raise
+
+
+async def _chunks(buffered: list[Chunk], agen: AsyncGenerator[Chunk, None]) -> AsyncIterator[Chunk]:
+    for chunk in buffered:
+        yield chunk
+    async for chunk in agen:
+        yield chunk
+
+
+async def relay_events(
+    agen: AsyncGenerator[Chunk, None],
+    buffered: list[Chunk],
+    breaker: CircuitBreaker,
+    prompt_chars: int,
+    finish: FinishCallback,
+) -> AsyncIterator[bytes]:
+    """Yield SSE bytes for the buffered and remaining chunks, then [DONE].
+
+    Calls `finish` exactly once, from finally, so disconnects and errors are logged too.
+    """
+    chunks = _chunks(buffered, agen)
+    usage: tuple[int, int] | None = None
+    text_chars = 0
+    status, error_type = "client_disconnected", None
+    try:
+        try:
+            async for chunk in chunks:
+                usage = chunk_usage(chunk) or usage
+                text_chars += len(chunk_text(chunk))
+                yield _sse_data(chunk)
+        except Exception:
+            # Headers are already sent, so the only option is an error event and no [DONE].
+            breaker.record_failure()
+            logger.warning("upstream stream failed after the response was committed")
+            status, error_type = "error", "stream_interrupted"
+            yield INTERRUPTED_EVENT
+            return
+        # Every chunk is delivered at this point; a disconnect during [DONE] is still a success.
+        status = "ok"
+        yield DONE_EVENT
+    finally:
+        try:
+            await chunks.aclose()
+            await agen.aclose()
+        finally:
+            # Logging must happen even if closing the provider generator raises.
+            if usage is not None:
+                prompt_tokens, completion_tokens = usage
+            else:
+                prompt_tokens = max(1, prompt_chars // 4)
+                completion_tokens = max(1, text_chars // 4)
+            await finish(StreamResult(status, error_type, prompt_tokens, completion_tokens))
+
+
+def _sse_data(chunk: Chunk) -> bytes:
+    return b"data: " + json.dumps(chunk).encode() + b"\n\n"
