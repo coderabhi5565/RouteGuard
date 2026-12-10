@@ -1,0 +1,32 @@
+{
+  "note": "NOTE: measures RouteGuard gateway overhead with MockProvider (0 ms simulated model latency). It does not measure LLM/model latency. Client and server share this machine's CPU.",
+  "summary": {
+    "requests": 2000,
+    "successes": 2000,
+    "errors": 0,
+    "error_rate": 0.0,
+    "duration_s": 2.485975540999789,
+    "throughput_rps": 804.5131446448812,
+    "latency_ms": {
+      "p50": 1.1891250032931566,
+      "p95": 1.3964169993414544,
+      "p99": 1.5448330013896339,
+      "max": 30.92241699778242
+    }
+  },
+  "run": {
+    "concurrency": 1,
+    "warmup": 200,
+    "stream_ratio": 0.0,
+    "backends": {
+      "rate_limit": "redis",
+      "cache": "disabled in config",
+      "logs": "postgres"
+    },
+    "error_kinds": {},
+    "python": "3.12.16",
+    "platform": "macOS-26.6-arm64-arm-64bit",
+    "cpu_count": 10
+  },
+  "reproduce": "Reproduce: .venv/bin/python -m scripts.load_test --requests 2000 --concurrency 1 --warmup 200 --redis-url redis://localhost:6395/0 --database-url postgresql:///routeguard_load --json results/load_c1_redis_pg.json"
+}

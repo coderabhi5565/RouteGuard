@@ -1,0 +1,32 @@
+{
+  "note": "NOTE: measures RouteGuard gateway overhead with MockProvider (0 ms simulated model latency). It does not measure LLM/model latency. Client and server share this machine's CPU.",
+  "summary": {
+    "requests": 5000,
+    "successes": 5000,
+    "errors": 0,
+    "error_rate": 0.0,
+    "duration_s": 9.686441208999895,
+    "throughput_rps": 516.18544851688,
+    "latency_ms": {
+      "p50": 20.52695800375659,
+      "p95": 120.64804200053914,
+      "p99": 207.6295829974697,
+      "max": 456.99120800418314
+    }
+  },
+  "run": {
+    "concurrency": 20,
+    "warmup": 200,
+    "stream_ratio": 0.0,
+    "backends": {
+      "rate_limit": "in-memory (per process)",
+      "cache": "disabled in config",
+      "logs": "in-memory"
+    },
+    "error_kinds": {},
+    "python": "3.12.16",
+    "platform": "macOS-26.6-arm64-arm-64bit",
+    "cpu_count": 10
+  },
+  "reproduce": "Reproduce: .venv/bin/python -m scripts.load_test --requests 5000 --concurrency 20 --warmup 200 --json results/load_c20_memory.json"
+}
