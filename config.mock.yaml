@@ -1,0 +1,56 @@
+# Mock-only configuration: runs the whole gateway with no API keys.
+# Use with ROUTEGUARD_CONFIG=config.mock.yaml
+
+providers:
+  mock_fast:
+    type: mock
+    latency_ms: 20
+    failure_rate: 0.0
+  mock_flaky:
+    type: mock
+    latency_ms: 40
+    failure_rate: 0.2
+    failure_mode: server_error
+  mock_strong:
+    type: mock
+    latency_ms: 80
+    failure_rate: 0.0
+
+tiers:
+  cheap:
+    - provider: mock_flaky
+      model: mock-small
+      price_in_per_mtok: 0.05
+      price_out_per_mtok: 0.08
+    - provider: mock_fast
+      model: mock-small
+      price_in_per_mtok: 0.05
+      price_out_per_mtok: 0.08
+  strong:
+    - provider: mock_strong
+      model: mock-large
+      price_in_per_mtok: 0.59
+      price_out_per_mtok: 0.79
+    - provider: mock_fast
+      model: mock-large
+      price_in_per_mtok: 0.59
+      price_out_per_mtok: 0.79
+
+routing:
+  strong_threshold: 0.5
+
+breaker:
+  failure_threshold: 3
+  cooldown_s: 30
+
+cache:
+  enabled: true
+  ttl_s: 3600
+
+rate_limit:
+  requests_per_minute: 600
+
+clients: {}
+
+stats:
+  window: 10000
