@@ -75,3 +75,24 @@ def test_route_decision_is_frozen() -> None:
     decision = RouteDecision(tier="cheap", score=None)
     with pytest.raises(dataclasses.FrozenInstanceError):
         decision.tier = "strong"  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Prove that sqrt(2) is irrational.",
+        "Design a notification service with retries and deduplication.",
+    ],
+)
+def test_auto_routes_short_hard_task_to_strong(prompt: str) -> None:
+    decision = resolve_route("auto", prompt, strong_threshold=0.5)
+    assert decision.tier == "strong"
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    ["Translate 'the train is late' into Spanish.", "Hello, how are you doing today?"],
+)
+def test_auto_routes_easy_prompt_to_cheap(prompt: str) -> None:
+    decision = resolve_route("auto", prompt, strong_threshold=0.5)
+    assert decision.tier == "cheap"

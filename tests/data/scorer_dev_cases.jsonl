@@ -1,0 +1,80 @@
+{"prompt": "Hello, how are you doing today?", "label": "easy"}
+{"prompt": "hi", "label": "easy"}
+{"prompt": "Good morning! Hope you had a nice weekend.", "label": "easy"}
+{"prompt": "Thanks, that was really helpful.", "label": "easy"}
+{"prompt": "What is the capital of Australia?", "label": "easy"}
+{"prompt": "Who wrote Pride and Prejudice?", "label": "easy"}
+{"prompt": "How many continents are there?", "label": "easy"}
+{"prompt": "Translate 'Where is the railway station?' into French.", "label": "easy"}
+{"prompt": "Translate this sentence into Spanish: I would like a cup of coffee, please.", "label": "easy"}
+{"prompt": "Convert 25 degrees Celsius to Fahrenheit.", "label": "easy"}
+{"prompt": "How many kilometres are in 12 miles?", "label": "easy"}
+{"prompt": "Define photosynthesis in one sentence.", "label": "easy"}
+{"prompt": "What does 'ephemeral' mean?", "label": "easy"}
+{"prompt": "Give me a synonym for 'happy'.", "label": "easy"}
+{"prompt": "Fix the grammar in this sentence: She don't like going to school on mondays.", "label": "easy"}
+{"prompt": "Fix the spelling: I recieved the pakage yesterday and it was definately damaged.", "label": "easy"}
+{"prompt": "Rephrase this more formally: hey, can u send me the report asap?", "label": "easy"}
+{"prompt": "Give me a title for this text: The city council met on Tuesday to discuss a new plan for expanding bike lanes downtown. Several residents spoke in support, while a few business owners raised concerns about losing parking spaces. The council agreed to hold a public consultation next month before voting on the final design.", "label": "easy"}
+{"prompt": "List five fruits that are red.", "label": "easy"}
+{"prompt": "Make a simple shopping list for pancakes.", "label": "easy"}
+{"prompt": "What is the boiling point of water at sea level?", "label": "easy"}
+{"prompt": "Write a short thank-you note to my neighbour for watering my plants while I was away.", "label": "easy"}
+{"prompt": "Summarize this in one line: The meeting covered budget approvals, the new hiring plan, and a short update on the office move scheduled for March.", "label": "easy"}
+{"prompt": "What is the plural of cactus?", "label": "easy"}
+{"prompt": "Good night, sleep well!", "label": "easy"}
+{"prompt": "What language is this snippet?\n```\nSELECT * FROM users WHERE id = 1;\n```", "label": "easy"}
+{"prompt": "Which is bigger, 0.5 or 1/3?", "label": "easy"}
+{"prompt": "Name three primary colours.", "label": "easy"}
+{"prompt": "Please rewrite this to sound more polite: Give me the file now.", "label": "easy"}
+{"prompt": "Tell me a fun fact about octopuses.", "label": "easy"}
+{"prompt": "What is the chemical symbol for gold?", "label": "easy"}
+{"prompt": "Make this email sound more polite: I'm writing to let you know that the package I ordered last week has still not arrived. The tracking page says it was delivered on Monday, but I never received it and nobody in the building has seen it. Could you please check with the courier and tell me what happens next? Thanks.", "label": "easy"}
+{"prompt": "Convert 5 kilograms to pounds.", "label": "easy"}
+{"prompt": "Which planet is closest to the sun?", "label": "easy"}
+{"prompt": "Thank you bhai, bahut help ki!", "label": "easy"}
+{"prompt": "Is this a JSON or YAML file?\n```\n{\"name\": \"routeguard\", \"port\": 8080}\n```", "label": "easy"}
+{"prompt": "hello kaise ho?", "label": "easy"}
+{"prompt": "Is sentence ko English mein translate karo: Main kal Delhi ja raha hoon.", "label": "easy"}
+{"prompt": "Bharat ki rajdhani kya hai?", "label": "easy"}
+{"prompt": "Is shabd ka matlab kya hai: sukoon?", "label": "easy"}
+{"prompt": "Prove that sqrt(2) is irrational.", "label": "hard"}
+{"prompt": "Derive the closed-form solution of a quadratic equation by completing the square.", "label": "hard"}
+{"prompt": "Design a notification service with retries and deduplication.", "label": "hard"}
+{"prompt": "Design a URL shortener that handles 10,000 writes per second, including the storage layer, caching strategy and how you would shard the data.", "label": "hard"}
+{"prompt": "Write a Python function that merges overlapping intervals and explain its time complexity.", "label": "hard"}
+{"prompt": "Implement an LRU cache in Python with O(1) get and put.", "label": "hard"}
+{"prompt": "Our service deadlocks under load. Find the root cause.", "label": "hard"}
+{"prompt": "Why does this throw IndexError?\n```python\nfor i in range(len(a) + 1):\n    print(a[i])\n```", "label": "hard"}
+{"prompt": "A bag has 5 red and 3 blue balls. Two are drawn without replacement. What is the probability both are red?", "label": "hard"}
+{"prompt": "Compare Kafka and RabbitMQ for an order pipeline, with the trade-offs for ordering, throughput and operations.", "label": "hard"}
+{"prompt": "Explain step by step how Dijkstra's algorithm finds shortest paths on a weighted graph.", "label": "hard"}
+{"prompt": "Write a SQL query that returns the second highest salary per department, correctly handling ties.", "label": "hard"}
+{"prompt": "Refactor this class to remove the global state and make it testable:\n```python\nconfig = {}\nclass Store:\n    def save(self, k, v):\n        config[k] = v\n```", "label": "hard"}
+{"prompt": "What is the time complexity of this function?\n```python\ndef f(xs):\n    out = []\n    for x in xs:\n        if x not in out:\n            out.append(x)\n    return out\n```", "label": "hard"}
+{"prompt": "Optimize this SQL query that scans 50 million rows: SELECT * FROM events WHERE user_id IN (SELECT id FROM users WHERE region = 'EU') ORDER BY created_at DESC LIMIT 20", "label": "hard"}
+{"prompt": "Analyze the trade-offs between a monolith and microservices for a five-person startup.", "label": "hard"}
+{"prompt": "Find the root cause of intermittent 502 errors behind our nginx load balancer, given that the upstream pods show no crashes.", "label": "hard"}
+{"prompt": "Implement a token bucket rate limiter in TypeScript that is safe under concurrent requests.", "label": "hard"}
+{"prompt": "Is algorithm ki time complexity samjhao: merge sort.", "label": "hard"}
+{"prompt": "A fair die is rolled three times. What is the probability that the sum is 10?", "label": "hard"}
+{"prompt": "Explain why quicksort has O(n^2) worst case and how randomized pivots avoid it.", "label": "hard"}
+{"prompt": "Write a bash script that rotates logs, compresses them, deletes files older than 30 days, and handles errors at each step.", "label": "hard"}
+{"prompt": "Mujhe ek microservice architecture design karke do food delivery app ke liye.", "label": "hard"}
+{"prompt": "Compare REST, gRPC and GraphQL for a mobile backend, listing pros and cons for each.", "label": "hard"}
+{"prompt": "Evaluate the edge cases of this function:\n```python\ndef parse_date(s):\n    y, m, d = s.split('-')\n    return int(y), int(m), int(d)\n```", "label": "hard"}
+{"prompt": "Prove karo ki square root of 3 irrational hai.", "label": "hard"}
+{"prompt": "Python mein ek function likho jo binary search kare aur edge cases handle kare.", "label": "hard"}
+{"prompt": "Explain how TCP congestion control works and why throughput drops after packet loss.", "label": "hard"}
+{"prompt": "Two trains are 280 km apart. One leaves A at 60 km/h and the other leaves B at 80 km/h toward A, both at the same time. Work step by step to find when and where they meet.", "label": "hard"}
+{"prompt": "Design an architecture for a real-time chat app supporting one million concurrent users.", "label": "hard"}
+{"prompt": "Why does this React effect leak memory?\n```javascript\nuseEffect(() => {\n  window.addEventListener('resize', onResize);\n}, []);\n```", "label": "hard"}
+{"prompt": "Analyze the concurrency bug in this Go code:\n```go\nvar m = map[string]int{}\nfunc inc(k string) { m[k]++ }\n// called from many goroutines\n```", "label": "hard"}
+{"prompt": "Samjhao kyun ye recursion infinite loop mein jaata hai, step by step.", "label": "hard"}
+{"prompt": "Plan a zero-downtime migration of a 2TB Postgres database to a new cluster and discuss the trade-offs.", "label": "hard"}
+{"prompt": "Our Kubernetes HPA thrashes between 3 and 30 replicas. Diagnose the likely cause.", "label": "hard"}
+{"prompt": "Write a Python class implementing a thread-safe bounded queue.", "label": "hard"}
+{"prompt": "Estimate the expected number of coin flips until two heads in a row appear, and justify the answer.", "label": "hard"}
+{"prompt": "Implement a function that checks whether a binary tree is height-balanced and explain the approach.", "label": "hard"}
+{"prompt": "Diagnose why our Redis cache hit rate dropped from 90% to 40% after the last deploy; walk through the possible causes.", "label": "hard"}
+{"prompt": "Design a fair scheduling algorithm for a job queue with priority levels that prevents starvation.", "label": "hard"}
