@@ -1,0 +1,6 @@
+{
+  "_comment": "Blind eval sets (v2) score below thresholds.json today. These floors are the first measured v2 scores (2026-12-10). CI fails if v2 drops below them, and warns while v2 is below thresholds.json. Only ever raise these. They do not replace or lower thresholds.json.",
+  "routing_v2_accuracy_floor": 0.75,
+  "guard_v2_catch_rate_floor": 0.75,
+  "guard_v2_false_positive_rate_max": 0.05
+}
