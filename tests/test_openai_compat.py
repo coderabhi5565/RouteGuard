@@ -13,6 +13,7 @@ from routeguard.providers.base import (
     ProviderClientError,
     ProviderConnectionError,
     ProviderRateLimited,
+    ProviderRejected,
     ProviderServerError,
     ProviderTimeout,
 )
@@ -112,8 +113,11 @@ async def test_extra_headers_sent(router: respx.MockRouter, http_client: httpx.A
         (500, ProviderServerError, True, True),
         (503, ProviderServerError, True, True),
         (400, ProviderClientError, False, False),
-        (401, ProviderClientError, False, False),
-        (404, ProviderClientError, False, False),
+        (422, ProviderClientError, False, False),
+        (401, ProviderRejected, True, True),
+        (403, ProviderRejected, True, True),
+        (404, ProviderRejected, True, True),
+        (408, ProviderRejected, True, True),
     ],
 )
 async def test_http_status_mapping(

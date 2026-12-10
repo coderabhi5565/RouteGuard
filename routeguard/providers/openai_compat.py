@@ -14,6 +14,7 @@ from routeguard.providers.base import (
     ProviderConnectionError,
     ProviderError,
     ProviderRateLimited,
+    ProviderRejected,
     ProviderServerError,
     ProviderTimeout,
 )
@@ -111,6 +112,8 @@ class OpenAICompatProvider:
             return ProviderRateLimited(message, status_code=status)
         if status >= 500:
             return ProviderServerError(message, status_code=status)
+        if status in ProviderRejected.STATUSES:
+            return ProviderRejected(message, status_code=status)
         return ProviderClientError(message, status_code=status)
 
 

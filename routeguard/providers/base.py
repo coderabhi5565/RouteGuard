@@ -41,8 +41,18 @@ class InvalidResponse(ProviderError):
     kind = "invalid_response"
 
 
+class ProviderRejected(ProviderError):
+    """401/403/404/408 from a provider: the gateway's own key, model id or access is wrong
+    for that provider, not the client's request. Retryable so another provider can serve."""
+
+    kind = "provider_rejected"
+
+    # Upstream statuses mapped to this error instead of ProviderClientError.
+    STATUSES = frozenset({401, 403, 404, 408})
+
+
 class ProviderClientError(ProviderError):
-    """4xx other than 429: the request itself is bad, so another provider will not help."""
+    """Other 4xx (400, 413, 422...): the request itself is bad, so another provider won't help."""
 
     kind = "client_error"
     retryable = False

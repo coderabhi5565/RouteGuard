@@ -20,8 +20,9 @@ without storing any message text.
    an empty/broken answer moves on to the next provider. Any other 4xx error stops
    here, because the request itself is wrong and another provider would reject it too.
    Exception: if a provider answers 401, 403, 404 or 408, the problem is the gateway's
-   own provider key or model id, so the client gets a `502` (not a misleading `401`)
-   and a warning is logged for you to fix the config.
+   own provider key, access or model id, not the client's request. That counts as a
+   provider failure: the next provider is tried, the breaker counts it, and a warning
+   is logged so you can fix the config. (Decided with the project owner, 2026-12-10.)
 6. **Circuit breaker**: a provider that failed N times in a row is skipped for a
    cooldown period. After the cooldown, exactly one "probe" request is let through
    to test whether the provider has recovered.
