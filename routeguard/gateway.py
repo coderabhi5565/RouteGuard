@@ -27,6 +27,10 @@ from routeguard.storage.models import RequestLog, estimate_cost
 
 logger = logging.getLogger(__name__)
 
+# Upstream 4xx codes that point at the gateway's own provider config (key, model id, access),
+# not at the client's request. They reach the client as 502 so the client does not blame its key.
+_UPSTREAM_MISCONFIGURED_STATUSES = frozenset({401, 403, 404, 408})
+
 
 @dataclass
 class GatewayDeps:
@@ -59,6 +63,15 @@ class BadRequestError(GatewayError):
 class UpstreamClientError(GatewayError):
     def __init__(self, status_code: int = 400) -> None:
         super().__init__(status_code, "upstream_rejected", "upstream provider rejected the request")
+
+
+class UpstreamMisconfiguredError(GatewayError):
+    def __init__(self) -> None:
+        super().__init__(
+            502,
+            "upstream_misconfigured",
+            "upstream provider rejected the gateway's credentials or configuration",
+        )
 
 
 class AllProvidersFailedError(GatewayError):
@@ -159,15 +172,24 @@ class Gateway:
             except ProviderError as exc:
                 _record_provider_failure(breaker, exc)
                 if not exc.retryable:
-                    status = exc.status_code or 400
+                    upstream_status = exc.status_code or 400
+                    if upstream_status in _UPSTREAM_MISCONFIGURED_STATUSES:
+                        logger.warning(
+                            "provider %s returned HTTP %s; check its API key / model id in config",
+                            entry.provider,
+                            upstream_status,
+                        )
+                        client_error: GatewayError = UpstreamMisconfiguredError()
+                    else:
+                        client_error = UpstreamClientError(upstream_status)
                     await self._log(
                         ctx,
                         status="error",
-                        http_status=status,
+                        http_status=client_error.status_code,
                         error_type=exc.kind,
                         fallbacks=passed_over,
                     )
-                    raise UpstreamClientError(status) from None
+                    raise client_error from None
                 last_kind = exc.kind
             except asyncio.CancelledError:
                 breaker.record_neutral()  # release a half-open probe slot

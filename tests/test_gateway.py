@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -19,8 +20,9 @@ from routeguard.gateway import (
     GatewayDeps,
     GatewayStream,
     UpstreamClientError,
+    UpstreamMisconfiguredError,
 )
-from routeguard.providers.base import Provider, ProviderServerError
+from routeguard.providers.base import Provider, ProviderClientError, ProviderServerError
 from routeguard.providers.mock import MockProvider
 from routeguard.schemas import ChatRequest
 from routeguard.scorer import tier_for_score
@@ -225,6 +227,69 @@ async def test_client_error_does_not_fall_back() -> None:
     assert env.breakers.get("primary").snapshot()["consecutive_failures"] == 0
     (log,) = await all_logs(env)
     assert (log.status, log.http_status, log.error_type) == ("error", 400, "client_error")
+
+
+class Rejecting:
+    """Fake provider that always fails with a non-retryable upstream HTTP status."""
+
+    def __init__(self, name: str, status: int) -> None:
+        self.name = name
+        self.status = status
+        self.calls = 0
+
+    async def complete(self, request: ChatRequest, model: str) -> Any:
+        self.calls += 1
+        raise ProviderClientError("rejected", status_code=self.status)
+
+    def stream(self, request: ChatRequest, model: str) -> AsyncIterator[dict[str, Any]]:
+        raise ProviderClientError("rejected", status_code=self.status)
+
+
+@pytest.mark.parametrize("upstream_status", [401, 403, 404, 408])
+async def test_upstream_misconfigured_maps_to_502_without_fallback(
+    upstream_status: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    primary = Rejecting("primary", upstream_status)
+    backup = Counting(mock("backup"))
+    env = make_env(
+        [primary, backup],
+        {"cheap": [entry("primary"), entry("backup")], "strong": [entry("backup")]},
+    )
+
+    with (
+        caplog.at_level(logging.WARNING, logger="routeguard.gateway"),
+        pytest.raises(UpstreamMisconfiguredError) as info,
+    ):
+        await env.gateway.complete("app", req())
+
+    assert info.value.status_code == 502
+    assert info.value.code == "upstream_misconfigured"
+    assert info.value.message == (
+        "upstream provider rejected the gateway's credentials or configuration"
+    )
+    assert backup.calls == 0
+    (log,) = await all_logs(env)
+    assert (log.status, log.http_status, log.error_type) == ("error", 502, "client_error")
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert warnings[0].getMessage() == (
+        f"provider primary returned HTTP {upstream_status}; check its API key / model id in config"
+    )
+
+
+async def test_upstream_bad_request_still_passes_through_as_400() -> None:
+    env = make_env(
+        [Rejecting("primary", 400), mock("backup")],
+        {"cheap": [entry("primary"), entry("backup")], "strong": [entry("backup")]},
+    )
+
+    with pytest.raises(UpstreamClientError) as info:
+        await env.gateway.complete("app", req())
+
+    assert info.value.status_code == 400
+    assert info.value.code == "upstream_rejected"
+    (log,) = await all_logs(env)
+    assert log.http_status == 400
 
 
 async def test_all_providers_fail_raises_502_and_logs() -> None:
