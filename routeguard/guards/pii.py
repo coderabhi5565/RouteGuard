@@ -5,6 +5,7 @@ inside PiiMatch objects or as redacted placeholders.
 """
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from typing import NamedTuple
 
@@ -15,16 +16,20 @@ _EMAIL_RE = re.compile(
     r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"
     r"\.[A-Za-z]{2,}(?![A-Za-z0-9-])"
 )
-# Card candidate: 13-19 digits, optionally grouped by single spaces or hyphens (Luhn checked later).
-_CARD_RE = re.compile(r"(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)")
-# Indian mobile: 10 digits starting 6-9, with an optional +91 / 91 / 0 / (+91) prefix.
-_INDIAN_MOBILE_RE = re.compile(r"(?<!\d)(?:(?:\(\+91\)|\+91|91|0)[ -]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)")
+# Card candidate: 13-19 digits, grouped by at most one "-" or "." or one or two spaces
+# (Luhn checked later).
+_CARD_RE = re.compile(r"(?<!\d)\d(?:(?:[.-]| {1,2})?\d){12,18}(?!\d)")
+# Indian mobile: 10 digits starting 6-9, with an optional +91 / 91 / 0 / (+91) prefix. Groups may be
+# irregular, separated by at most one "-", "." or " ".
+_INDIAN_MOBILE_RE = re.compile(
+    r"(?<!\d)(?:(?:\(\+91\)|\+91|91|0)[ .-]?)?[6-9](?:[ .-]?\d){9}(?!\d)"
+)
 # Indian landline: 0 + 2-4 digit STD code + subscriber number, 11 digits in total.
 _INDIAN_LANDLINE_RE = re.compile(
-    r"(?<!\d)0(?:\d{2}[ -]?\d{4}|\d{3}[ -]?\d{3}|\d{4}[ -]?\d{2})[ -]?\d{4}(?!\d)"
+    r"(?<!\d)0(?:\d{2}[ .-]?\d{4}|\d{3}[ .-]?\d{3}|\d{4}[ .-]?\d{2})[ .-]?\d{4}(?!\d)"
 )
 # International: "+" then a country code and digit groups; digit count is checked after matching.
-_INTERNATIONAL_RE = re.compile(r"\+\d{1,3}(?:[ -]?\(\d{1,4}\)|[ -]?\d)+")
+_INTERNATIONAL_RE = re.compile(r"\+\d{1,3}(?:[ .-]?\(\d{1,4}\)|[ .-]?\d)+")
 # Digit-only helper used by normalize and the Luhn check.
 _NON_DIGIT_RE = re.compile(r"[^0-9]")
 
@@ -39,6 +44,23 @@ class _Candidate(NamedTuple):
     end: int
     kind: PiiKind
     priority: int  # lower wins when two candidates start and end at the same offsets
+
+
+def _fold_digits(text: str) -> str:
+    """Map Unicode decimal digits (category Nd) to ASCII 0-9.
+
+    The mapping is one character to one character, so offsets into the folded text are
+    offsets into the original text.
+    """
+    if text.isascii():
+        return text
+    table: dict[int, str] = {}
+    for char in set(text):
+        if unicodedata.category(char) == "Nd":
+            value = unicodedata.digit(char, None)
+            if value is not None:
+                table[ord(char)] = _DIGITS[value]
+    return text.translate(table)
 
 
 def _digits_only(value: str) -> str:
@@ -73,6 +95,7 @@ def _trim_international(raw: str) -> str:
 
 
 def _candidates(text: str) -> list[_Candidate]:
+    """Candidates over folded (ASCII-digit) text; offsets match the original text."""
     found: list[_Candidate] = []
     for match in _CARD_RE.finditer(text):
         if _luhn_valid(_digits_only(match.group())):
@@ -95,7 +118,10 @@ def find_pii(text: str) -> list[PiiMatch]:
     When candidates overlap, the earlier-starting one wins; on a tie the longer one wins,
     and then card beats email beats phone.
     """
-    candidates = sorted(_candidates(text), key=lambda c: (c.start, -(c.end - c.start), c.priority))
+    candidates = sorted(
+        _candidates(_fold_digits(text)),
+        key=lambda c: (c.start, -(c.end - c.start), c.priority),
+    )
     matches: list[PiiMatch] = []
     last_end = -1
     for candidate in candidates:
@@ -115,9 +141,10 @@ def find_pii(text: str) -> list[PiiMatch]:
 
 def normalize(kind: PiiKind, value: str) -> str:
     """Canonical form of a matched value, used to compare values across a request."""
+    folded = _fold_digits(value)
     if kind == "email":
-        return value.strip().lower()
-    digits = _digits_only(value)
+        return folded.strip().lower()
+    digits = _digits_only(folded)
     if kind == "phone":
         if (len(digits) == 12 and digits.startswith("91")) or (
             len(digits) == 11 and digits.startswith("0")

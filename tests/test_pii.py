@@ -27,6 +27,9 @@ def _only(text: str) -> PiiMatch:
         "0484-2345678",
         "+1 (415) 555-2671",
         "+44 20 7946 0958",
+        "98-7654-3210",
+        "9876-543-210",
+        "98765.43210",
     ],
 )
 def test_phone_formats_detected_with_exact_span(number: str) -> None:
@@ -69,6 +72,8 @@ def test_email_at_sentence_end_excludes_trailing_period() -> None:
         "5555 5555 5555 4444",
         "5555-5555-5555-4444",
         "3782 822463 10005",
+        "4111.1111.1111.1111",
+        "4111  1111 1111 1111",
     ],
 )
 def test_valid_card_detected(card: str) -> None:
@@ -76,6 +81,33 @@ def test_valid_card_detected(card: str) -> None:
     match = _only(text)
     assert match.kind == "card"
     assert text[match.start : match.end] == card
+
+
+def test_card_with_dot_separators_failing_luhn_not_detected() -> None:
+    assert find_pii("Card 4111.1111.1111.1112 on file") == []
+
+
+def test_devanagari_digits_detected_with_original_offsets() -> None:
+    text = "मेरा नंबर ९८७६५४३२१० है"
+    match = _only(text)
+    assert match.kind == "phone"
+    assert text[match.start : match.end] == "९८७६५४३२१०"
+    assert match.value == "९८७६५४३२१०"
+
+
+def test_devanagari_digits_redacted_in_place() -> None:
+    text = "मेरा नंबर ९८७६५४३२१० है"
+    assert redact(text, find_pii(text)) == "मेरा नंबर [PHONE_1] है"
+
+
+def test_devanagari_and_ascii_same_phone_share_placeholder() -> None:
+    counters: dict[str, int] = {}
+    assigned: dict[str, str] = {}
+    first = "९८७६५४३२१०"
+    second = "9876543210"
+    assert redact(first, find_pii(first), counters, assigned) == "[PHONE_1]"
+    assert redact(second, find_pii(second), counters, assigned) == "[PHONE_1]"
+    assert normalize("phone", first) == "9876543210"
 
 
 def test_card_failing_luhn_not_detected() -> None:
@@ -101,6 +133,13 @@ def test_card_failing_luhn_not_detected() -> None:
         "Call me tomorrow",
         "Meeting at 10:30 on 12-05-2024, room 301",
         "Pay Rs 45,000 by 5th",
+        "version 1.2.3.4",
+        "IP 10.0.0.12",
+        "₹1,49,999",
+        "OTP is 482913",
+        "score 98.76 out of 100",
+        "dated 12.05.2024",
+        "Total 1234.5678 kg",
     ],
 )
 def test_non_pii_text_is_not_flagged(text: str) -> None:
