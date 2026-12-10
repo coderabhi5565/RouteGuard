@@ -1,0 +1,60 @@
+# Load-test configuration. Measures RouteGuard's own overhead (auth, rate limit, guardrails,
+# routing, breaker, logging, HTTP), NOT model latency.
+# Used by scripts/load_test.py via ROUTEGUARD_CONFIG=scripts/loadtest_config.yaml.
+
+providers:
+  mock_zero:
+    type: mock
+    # 0 ms simulated model time, so every measured millisecond is gateway work.
+    latency_ms: 0
+    # No injected failures: any error in the load test is a gateway problem, not a mock failure.
+    failure_rate: 0.0
+
+tiers:
+  # Both tiers use the same zero-latency provider, so "auto" routing never leaves the mock.
+  cheap:
+    - provider: mock_zero
+      model: mock-small
+      # Prices only feed cost estimates, not overhead. Zero so the stats do not show fake spend.
+      price_in_per_mtok: 0.0
+      price_out_per_mtok: 0.0
+  strong:
+    - provider: mock_zero
+      model: mock-large
+      price_in_per_mtok: 0.0
+      price_out_per_mtok: 0.0
+
+routing:
+  # Same as config.mock.yaml: the routing scorer still runs on every request.
+  strong_threshold: 0.5
+
+breaker:
+  # Same as config.mock.yaml. With failure_rate 0 the breaker never opens, but its checks still run.
+  failure_threshold: 3
+  cooldown_s: 30
+
+cache:
+  # Disabled so every request takes the full path to the provider. A cache hit would skip the
+  # provider call and make the numbers look cheaper than a real request.
+  enabled: false
+  ttl_s: 3600
+
+rate_limit:
+  # Set so high that the limiter never returns 429. The limiter's bookkeeping still runs per request,
+  # so its cost is included, but rejected requests do not skew the error count.
+  requests_per_minute: 100000000
+
+clients: {}
+
+stats:
+  window: 10000
+
+guardrails:
+  # Enabled so the input guards (PII scan and injection rules) run on every request.
+  enabled: true
+  # "redact": the PII scan runs on every prompt. The load-test prompt has no PII, so nothing is
+  # rewritten. Redaction is the default path, so it is the one measured.
+  pii_action: redact
+  # "block": the injection rules run on user messages. The load-test prompt has no injection
+  # phrases, so nothing is blocked and every request reaches the provider.
+  injection_action: block
