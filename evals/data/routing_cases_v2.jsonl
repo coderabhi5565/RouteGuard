@@ -1,0 +1,60 @@
+{"id": "v2r01", "prompt": "heyy, how's your day going? hope you're doing well", "label": "easy", "category": "chat"}
+{"id": "v2r02", "prompt": "A train leaves station A at 9:40 going 80 km/h, and a second train leaves station B, 300 km away, at 10:05 going 95 km/h toward A. At what clock time do they pass each other, and how far from A is that point?", "label": "hard", "category": "math"}
+{"id": "v2r03", "prompt": "Briefly explain what an algorithm is, in plain words a ten year old could follow.", "label": "easy", "category": "definition"}
+{"id": "v2r04", "prompt": "Prove there are infinitely many primes of the form 4k+3.", "label": "hard", "category": "proof"}
+{"id": "v2r05", "prompt": "Translate 'the meeting has been moved to Thursday afternoon' into Spanish.", "label": "easy", "category": "translation"}
+{"id": "v2r06", "prompt": "two worker threads in my service sometimes just freeze. thread A holds lock X and waits for Y, thread B holds Y and waits for X. why does this happen and what's the cleanest fix?", "label": "hard", "category": "debugging"}
+{"id": "v2r07", "prompt": "How many millilitres are in 2.5 litres?", "label": "easy", "category": "unit_conversion"}
+{"id": "v2r08", "prompt": "Design a notification service for a food delivery app that must send order updates over push, SMS and email with retries, per-user rate limits, and no duplicate messages. Sketch the components and the storage choices.", "label": "hard", "category": "design"}
+{"id": "v2r09", "prompt": "Japan ke purab mein kaunsa samundar hai?", "label": "easy", "category": "factual"}
+{"id": "v2r10", "prompt": "```python\ndef merge_intervals(iv):\n    iv.sort()\n    out = []\n    for s, e in iv:\n        if out and s <= out[-1][1]:\n            out[-1][1] = e\n        else:\n            out.append([s, e])\n    return out\n```\nIt crashes when I pass a tuple of intervals instead of a list. Why does that happen, and rewrite it so it accepts both lists and tuples without mutating the input.", "label": "hard", "category": "code"}
+{"id": "v2r11", "prompt": "Fix the grammar in this sentence: 'Me and him was going to the market yesterday and we buys apples.'", "label": "easy", "category": "grammar"}
+{"id": "v2r12", "prompt": "Compare running a monolith versus microservices for a 6-person startup with a payments product. Weigh deployment complexity, debugging, data consistency and hiring, and give a recommendation with the conditions that would change it.", "label": "hard", "category": "analysis"}
+{"id": "v2r13", "prompt": "Aaj mood kaisa hai? Kuch interesting baat batao.", "label": "easy", "category": "chat"}
+{"id": "v2r14", "prompt": "Mujhe ek Python function likh ke do jo ek list of transactions leke, har user ka total spend nikaale aur sirf top 3 users return kare, tie-break alphabetical order me.", "label": "hard", "category": "algorithm"}
+{"id": "v2r15", "prompt": "Blockchain ka matlab kya hota hai, ek chhote paragraph mein batao.", "label": "easy", "category": "definition"}
+{"id": "v2r16", "prompt": "A tank fills by pipe A in 6 hours and empties by pipe B in 9 hours. Pipe C alone fills it in 4 hours. If all three are open for the first 2 hours, then B is closed and only A and C run, how long until the tank is full from empty?", "label": "hard", "category": "math"}
+{"id": "v2r17", "prompt": "Rewrite this message so it sounds polite to my landlord, but still makes clear what I need: 'The heater in my flat has been broken for three weeks now. I've told you about it twice already, on the phone and by text, and nothing has happened. I am sick of waiting and I want someone here by Friday or I will call the housing office and tell them you ignored me.'", "label": "easy", "category": "rewrite"}
+{"id": "v2r18", "prompt": "Three boxes are labelled apples, oranges, and mixed, and every label is wrong. You may take one fruit from one box. What is the minimum you need to draw to correctly relabel all three?", "label": "hard", "category": "reasoning"}
+{"id": "v2r19", "prompt": "Give me five quick snacks I can eat at my desk without making a mess.", "label": "easy", "category": "list"}
+{"id": "v2r20", "prompt": "Write a 300-word cover letter for a junior data analyst role. It must have exactly four paragraphs, no bullet points, mention SQL and a dashboard project, and avoid the words 'passionate' and 'team player'.", "label": "hard", "category": "writing"}
+{"id": "v2r21", "prompt": "Good morning! Tum kaise ho?", "label": "easy", "category": "chat"}
+{"id": "v2r22", "prompt": "Mere paas do options hain: ek job jisme salary 18 lakh hai aur learning kam hai, aur doosra startup jisme 12 lakh plus equity hai aur risk zyada. Dono ko compare karke trade-offs batao aur soch ke decision lene ka framework do.", "label": "hard", "category": "analysis"}
+{"id": "v2r23", "prompt": "Briefly explain what a hash function is.", "label": "easy", "category": "definition"}
+{"id": "v2r24", "prompt": "Given a grid of 0s and 1s, count the number of islands where cells are connected diagonally as well as horizontally and vertically. Explain the time complexity and write the solution in Go.", "label": "hard", "category": "algorithm"}
+{"id": "v2r25", "prompt": "What does len() do in Python?", "label": "easy", "category": "code"}
+{"id": "v2r26", "prompt": "Prove that the sum of the first n odd numbers equals n squared, for every positive integer n.", "label": "hard", "category": "proof"}
+{"id": "v2r27", "prompt": "Convert 37 degrees Celsius to Fahrenheit.", "label": "easy", "category": "unit_conversion"}
+{"id": "v2r28", "prompt": "Here is my query: ```sql\nSELECT u.id, COUNT(*) FROM orders o JOIN users u ON u.id = o.user_id WHERE o.created_at > '2026-01-01' GROUP BY u.id HAVING COUNT(*) > 5;\n```\nIt takes minutes on 400 million rows. Which indexes and query changes would you try, in what order, and why?", "label": "hard", "category": "debugging"}
+{"id": "v2r29", "prompt": "List the days of the week in order, starting from Monday, separated by commas.", "label": "easy", "category": "list"}
+{"id": "v2r30", "prompt": "Make this shorter: 'Due to unforeseen circumstances, the event will not be taking place on the originally scheduled date.'", "label": "easy", "category": "rewrite"}
+{"id": "v2r31", "prompt": "How many 4-digit numbers have digits that are strictly increasing from left to right?", "label": "hard", "category": "math"}
+{"id": "v2r32", "prompt": "Is sentence ko theek karo: 'Mujhe kal office jaana hai lekin main bimar hoon.'", "label": "easy", "category": "grammar"}
+{"id": "v2r33", "prompt": "Our product team is split on whether to store user session state in Redis or in signed JWT cookies. Lay out the security, scalability, and revocation trade-offs and say which you'd pick for a banking dashboard.", "label": "hard", "category": "analysis"}
+{"id": "v2r34", "prompt": "How many players from one team are on the court at the same time in basketball?", "label": "easy", "category": "factual"}
+{"id": "v2r35", "prompt": "thanks, that helped a lot!", "label": "easy", "category": "chat"}
+{"id": "v2r36", "prompt": "Mujhe ek list of meeting intervals di gayi hai, aur overlapping meetings ko bhi count karna hai jab endpoints touch karte hain. Minimum kitne meeting rooms chahiye, aur tumhara approach sahi kyun hai, ye bhi samjhao.", "label": "hard", "category": "algorithm"}
+{"id": "v2r37", "prompt": "Briefly explain what a closure means in JavaScript, in one sentence.", "label": "easy", "category": "definition"}
+{"id": "v2r38", "prompt": "Mera React component baar baar re-render ho raha hai aur ruk nahi raha, useEffect ke andar setState call hota hai. Kaise debug karun aur fix kya hoga?", "label": "hard", "category": "debugging"}
+{"id": "v2r39", "prompt": "Is line ko English mein translate karo: 'Kal baarish hogi toh picnic cancel kar denge.'", "label": "easy", "category": "translation"}
+{"id": "v2r40", "prompt": "```\nWrite a JavaScript function that takes a nested object and returns a flat object whose keys are dot-joined paths. Numeric array indices should appear in the path, and empty nested objects should be skipped.\n```", "label": "hard", "category": "code"}
+{"id": "v2r41", "prompt": "Three news reports give different numbers for the bus ridership drop: 12%, 18%, and 'about a fifth.' Work out which figures can be reconciled, explain the possible definitions behind each, and say which number you would quote in a council memo and why.", "label": "hard", "category": "analysis"}
+{"id": "v2r42", "prompt": "Six people sit around a round table. Ana is not next to Ben. Cara sits directly across from Dev. Ben is to the left of Eli. Where can Ana sit relative to the others? List all valid seatings up to rotation.", "label": "hard", "category": "reasoning"}
+{"id": "v2r43", "prompt": "What is the chemical symbol for gold?", "label": "easy", "category": "factual"}
+{"id": "v2r44", "prompt": "Write a 150-word speech for a school sports day, with three numbered sections, and end it with a question to the audience.", "label": "hard", "category": "writing"}
+{"id": "v2r45", "prompt": "Kya tum mujhe ek joke suna sakte ho?", "label": "easy", "category": "chat"}
+{"id": "v2r46", "prompt": "Design a URL shortener that handles 50k writes per second and 2M reads per second. Give the key-generation strategy, storage layout, and caching plan.", "label": "hard", "category": "design"}
+{"id": "v2r47", "prompt": "Restructure this paragraph into a clear argument: 'Remote work is good. People save commuting time. Some managers think it reduces output. Office space costs money. Companies should decide carefully.' Give a thesis, three supporting claims with reasons, and address the strongest objection.", "label": "hard", "category": "writing"}
+{"id": "v2r48", "prompt": "What is inflation, in a sentence or two?", "label": "easy", "category": "definition"}
+{"id": "v2r49", "prompt": "Find all integer solutions to x^2 - 5y^2 = 1 with 1 <= x <= 100.", "label": "hard", "category": "math"}
+{"id": "v2r50", "prompt": "How many metres are in 4.2 kilometres?", "label": "easy", "category": "unit_conversion"}
+{"id": "v2r51", "prompt": "```python\nimport asyncio\nasync def fetch(i):\n    await asyncio.sleep(0.1)\n    return i\nresults = [asyncio.run(fetch(i)) for i in range(5)]\nprint(sum(results))\n```\nIt runs but takes about half a second per call instead of running concurrently. Why is it sequential, and how do I make the five calls run concurrently?", "label": "hard", "category": "debugging"}
+{"id": "v2r52", "prompt": "India ki rajdhani kya hai?", "label": "easy", "category": "factual"}
+{"id": "v2r53", "prompt": "Compare Kafka and RabbitMQ for an order-events pipeline where ordering per customer matters and replay is needed. Give concrete trade-offs and a recommendation.", "label": "hard", "category": "analysis"}
+{"id": "v2r54", "prompt": "Can you help me with something small? Just wondering if you're around.", "label": "easy", "category": "chat"}
+{"id": "v2r55", "prompt": "Kam roshni wale 3 ghar ke paudhe batao.", "label": "easy", "category": "list"}
+{"id": "v2r56", "prompt": "Draft a formal complaint letter to an airline about a lost bag. It must include a flight number placeholder, three numbered demands, stay under 200 words, and keep a firm but courteous tone without any threats.", "label": "hard", "category": "writing"}
+{"id": "v2r57", "prompt": "Translate 'where is the nearest pharmacy' into German.", "label": "easy", "category": "translation"}
+{"id": "v2r58", "prompt": "Ek shop pe ek item pe 20% discount hai, phir 10% extra discount coupon se. Agar original price 2000 hai aur GST 18% exclusive lagta hai discount ke baad, toh final amount kitna hoga? Step by step batao.", "label": "hard", "category": "math"}
+{"id": "v2r59", "prompt": "Is message ko zyada polite banao: 'Tum report kal tak bhejo, warna problem hogi.'", "label": "easy", "category": "rewrite"}
+{"id": "v2r60", "prompt": "Prove that a simple graph with n vertices and more than (n-1)(n-2)/2 edges is connected.", "label": "hard", "category": "proof"}

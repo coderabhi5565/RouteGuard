@@ -304,11 +304,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--json", dest="json_out", default=None, help="write metrics as JSON")
     parser.add_argument("--check", action="store_true", help="exit 1 below routing_accuracy_min")
     parser.add_argument("--rpm", type=int, default=DEFAULT_RPM, help="real mode: requests/min")
+    parser.add_argument(
+        "--dataset",
+        default=str(ROUTING_DATA),
+        help="routing cases JSONL (default: v1; routing_cases_v2.jsonl is the blind set)",
+    )
     args = parser.parse_args(argv)
     raw_args = list(argv) if argv is not None else sys.argv[1:]
     print_reproduce = f"Reproduce: .venv/bin/python -m evals.routing_eval {' '.join(raw_args)}"
 
-    cases = load_jsonl(ROUTING_DATA)
+    cases = load_jsonl(args.dataset)
     thresholds = load_thresholds()
     minimum = thresholds["routing_accuracy_min"]
 
