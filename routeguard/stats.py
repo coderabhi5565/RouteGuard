@@ -5,10 +5,11 @@ from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
-from routeguard.storage.models import RequestLog
+from routeguard.storage.models import GuardEvent, RequestLog
 
 # Statuses caused by the caller, not by the gateway or its upstreams.
-CLIENT_ERROR_STATUSES = ("bad_request", "rate_limited")
+# "blocked": the request was refused by a guardrail (PII or prompt injection) on a block-mode key.
+CLIENT_ERROR_STATUSES = ("bad_request", "rate_limited", "blocked")
 
 
 def percentile(values: Sequence[float], p: float) -> float | None:
@@ -41,7 +42,8 @@ def compute_stats(records: Sequence[RequestLog]) -> dict[str, Any]:
 
     Rates (numerator / denominator):
     - error_rate: records with status "error" / all records. Gateway and upstream failures only.
-    - client_error_rate: records with status "bad_request" or "rate_limited" / all records.
+    - client_error_rate: records with status "bad_request", "rate_limited" or "blocked" /
+      all records.
     - cache_hit_rate: ok, non-stream records with cache_hit / ok, non-stream records.
       Streaming responses are never cached, so they are left out of the denominator.
     - fallback_rate: ok, uncached records with fallbacks > 0 / ok, uncached records.
@@ -82,4 +84,15 @@ def compute_stats(records: Sequence[RequestLog]) -> dict[str, Any]:
         },
         "by_provider": dict(Counter(r.provider for r in uncached if r.provider is not None)),
         "by_tier": dict(Counter(r.tier for r in records if r.tier is not None)),
+    }
+
+
+def compute_guard_stats(events: Sequence[GuardEvent]) -> dict[str, Any]:
+    """Count guard decisions by guard and action. Counts events, not matches."""
+    by_guard: dict[str, Counter[str]] = {}
+    for event in events:
+        by_guard.setdefault(event.guard, Counter())[event.action] += 1
+    return {
+        "total": len(events),
+        "by_guard": {guard: dict(actions) for guard, actions in by_guard.items()},
     }

@@ -118,6 +118,14 @@
 </section>
 
 <section>
+  <h2>Guard decisions</h2>
+  <table>
+    <thead><tr><th>Guard</th><th>Action</th><th class="num">Events</th></tr></thead>
+    <tbody id="guard-table"></tbody>
+  </table>
+</section>
+
+<section>
   <h2>Provider health</h2>
   <table>
     <thead><tr><th>Provider</th><th>State</th><th class="num">Consecutive failures</th></tr></thead>
@@ -202,6 +210,15 @@
     );
   }
 
+  function renderGuards(guards) {
+    const rows = Object.entries(guards.by_guard).flatMap(([guard, actions]) =>
+      Object.entries(actions).map(([action, n]) => el("tr", {}, [cell(guard), cell(action), cell(n, "num")]))
+    );
+    $("guard-table").replaceChildren(
+      ...(rows.length ? rows : [el("tr", {}, [cell("No guard decisions", "secondary"), cell("–"), cell("0", "num")])])
+    );
+  }
+
   function renderHealth(h) {
     const rows = Object.entries(h.providers).map(([name, p]) => {
       const [text, color] = STATES[p.state] || [p.state, "var(--text)"];
@@ -225,6 +242,7 @@
       renderTiles(stats);
       renderBars("provider", stats.by_provider, "by-provider", "by-provider-table");
       renderBars("tier", stats.by_tier, "by-tier", "by-tier-table");
+      renderGuards(stats.guards);
       $("error").textContent = "";
       $("updated").textContent = `Last updated ${new Date().toLocaleTimeString()}`;
     } catch (err) {

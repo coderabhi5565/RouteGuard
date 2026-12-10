@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 
 from routeguard.app_state import AppState
 from routeguard.auth import require_client
-from routeguard.stats import compute_stats
+from routeguard.stats import compute_guard_stats, compute_stats
 
 router = APIRouter()
 
@@ -18,4 +18,6 @@ async def get_stats(request: Request, _client: str = Depends(require_client)) ->
     body = compute_stats(records)
     body["total_requests"] = await state.log_store.count()
     body["window_size"] = state.config.stats.window
+    guard_events = await state.log_store.recent_guard_events(state.config.stats.window)
+    body["guards"] = compute_guard_stats(guard_events)
     return body

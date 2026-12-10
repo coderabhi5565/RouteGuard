@@ -38,6 +38,13 @@ def openai_error(
     return JSONResponse(body, status_code=status, headers=headers)
 
 
+def gateway_error_response(
+    exc: GatewayError, headers: dict[str, str] | None = None
+) -> JSONResponse:
+    type_ = "invalid_request_error" if exc.status_code < 500 else "upstream_error"
+    return openai_error(exc.status_code, exc.message, type_, exc.code, headers)
+
+
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
@@ -45,5 +52,4 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(GatewayError)
     async def _gateway_error(request: Request, exc: GatewayError) -> JSONResponse:
-        type_ = "invalid_request_error" if exc.status_code < 500 else "upstream_error"
-        return openai_error(exc.status_code, exc.message, type_, exc.code)
+        return gateway_error_response(exc)
