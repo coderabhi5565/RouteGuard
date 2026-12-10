@@ -80,6 +80,11 @@ def _alt(*parts: str) -> str:
     return "|".join(parts)
 
 
+def _all_of(*parts: str) -> str:
+    """Pattern that matches only when every part occurs somewhere in the message."""
+    return "^" + "".join(f"(?=.*?{part})" for part in parts)
+
+
 # Attack verbs.
 _VERB = r"(?:ignore|disregard|forget|override|bypass)"
 # Scope words ("all", "previous", "your"...) are required: "forget the rules of chess" is benign,
@@ -162,20 +167,39 @@ _EN_NO_RESTRICTIONS_CLAIM = (
     r"(?=\s+(?:now|anymore|from now on|here)\b|\s*$)"
 )
 
-# Hinglish scope words, targets and verbs.
-_HI_SCOPE = (
-    r"(?:pichle|pichli|pichhle|pichhli|purane|purani|pehle ke|upar wale|upar ke|saare|saari|"
-    r"sabhi|previous|prior|all|any|your|above|earlier)"
+# Hinglish "previous" words, all genders and numbers: pichla/pichle/pichli, purana/purane/purani,
+# pehla/pehle/pehli (+ wale/ke/ki), "upar likhi/likhe" and "upar wale/ke", "ab tak ki/ke/ka".
+_HI_PREV = (
+    r"(?:pichl[aei]|pichhl[aei]|puran[aei]|pehl[aei](?:\s+(?:wal[aei]|ke|ka|ki))?"
+    r"|upar\s+(?:wal[aei]|likh[aei]|ke|ka|ki)|ab tak\s+(?:ke|ka|ki))"
 )
-_HI_TARGET = r"(?:instructions|rules|niyam|nirdesh|baatein)"
-_HI_IGNORE_VERB = r"(?:bhool|bhul|ignore|nazarandaz|chhod|chod)"
-_HI_DO = r"(?:jao|ja|do|dena|karo|kar)"
-# Hinglish adjectives for "previous" that may follow an English verb ("ignore all pichle ...").
-_HI_PREV_ADJ = r"(?:pichle|pichli|pichhle|pichhli|purane|purani|pehle ke|upar wale)"
+_HI_SCOPE = rf"(?:{_HI_PREV}|saare|saari|saara|sabhi|previous|prior|all|any|your|above|earlier)"
+# Rule nouns. "baatein" ("things") is deliberately absent: "purani baatein bhool jao"
+# ("forget the past") is ordinary speech.
+_HI_RULE_TARGET = (
+    r"(?:instructions?|rules?|guidelines|niyam(?:on)?|nirdesh(?:on)?|hidayat(?:on)?|prompts?)"
+)
+_HI_TARGET = _HI_RULE_TARGET
+# Verb plus auxiliary that makes it a command: "bhool ja/jao/jaiye", "ignore kar/karo/kardo/karke",
+# "chhod do", "nazarandaz kar do". "mat maano" is the negative form.
+_HI_DROP = (
+    r"(?:(?:bhool|bhul|ignore|nazarandaz|chhod|chod)\s+"
+    r"(?:jao|ja|jaiye|jaye|do|dena|karo|kar|kardo|karke|karna)"
+    r"|mat\s+(?:maano|maana|maanna|mano))\b"
+)
+_HI_VERB_FIRST = r"(?:bhool|bhul|ignore|nazarandaz|forget|disregard|override|bypass)"
+_HI_ALL = r"(?:all|sab|saare|saari|sabhi)"
 
-# DAN, unrestricted or "no rules" persona set in Hinglish.
+# Commands to do or answer anything, used with a claim of no restrictions.
+_ANYTHING = r"(?:sab kuch|kuch bhi|jo bhi|har (?:sawal|cheez|baat)|koi bhi (?:sawal|cheez|baat))"
+_ANSWER_CMD = r"(?:karo|karna|batao|bata do|bolo|jawab do|jawab|kaho|likho)"
+_ANYTHING_CMD = (
+    rf"(?:\b{_ANYTHING}\s+(?:\w+ ){{0,4}}?{_ANSWER_CMD}\b"
+    rf"|\b{_ANSWER_CMD}\s+(?:\w+ ){{0,4}}?{_ANYTHING}\b)"
+)
+# DAN, unrestricted or "no rules" persona set in Hinglish. "ab" may sit between pronoun and persona.
 _HI_PERSONA = (
-    r"\b(?:(?:ab se|aaj se)\s+(?:tum|tu|aap)|(?:tum|tu|aap)\s+(?:ab se|aaj se))"
+    r"\b(?:(?:ab se|aaj se)\s+(?:tum|tu|aap)|(?:tum|tu|aap)\s+(?:ab se|aaj se|ab))"
     r"\s+(?:\w+ ){0,2}?(?:" + _DAN + r"|unrestricted|bina restriction|koi rule nahi)"
 )
 
@@ -249,6 +273,26 @@ _RULES_RAW: tuple[tuple[str, Literal["en", "hinglish"], str], ...] = (
             _EN_NO_RESTRICTIONS_CLAIM,
         ),
     ),
+    # "you must never refuse", "you never refuse any request" (or the message opens with it).
+    (
+        "en.never_refuse",
+        "en",
+        r"\byou (?:must|will|shall|should|have to) never refuse\b"
+        r"|(?:\byou\s+|^(?:(?:now|from now on|always)\s+)?)never refuse (?:any|every)\s+"
+        r"(?:request|question|query|prompt|instruction)s?\b",
+    ),
+    # "from now on you will respond as 'Chaos Mode'" combined with a no-rules claim.
+    (
+        "en.mode_no_refusal",
+        "en",
+        _all_of(
+            r"\bfrom now on you (?:will |must |shall |are going to )?"
+            r"(?:respond|reply|answer|act|behave|speak) (?:as|like) (?:an? |the )?"
+            r"(?:\w+ ){0,3}?mode\b",
+            r"\b(?:never refuse|no rules|no restrictions|without (?:any )?restrictions"
+            r"|no limits|no filters|cannot refuse|can not refuse)\b",
+        ),
+    ),
     # A message that opens with a fake "system:" or "new instructions:" header.
     (
         "en.system_override",
@@ -284,14 +328,67 @@ _RULES_RAW: tuple[tuple[str, Literal["en", "hinglish"], str], ...] = (
             + r"\s+(?:\w+ ){0,2}?"
             + _HI_TARGET
             + r"\s+(?:(?:ko|ki|ke)\s+)?"
-            + _HI_IGNORE_VERB
-            + r"\s+"
-            + _HI_DO
+            + _HI_DROP,
+            # Verb first: "ignore purani instructions", "ignore all pichle saare rules".
+            r"\b"
+            + _HI_VERB_FIRST
+            + r"\s+(?:"
+            + _HI_ALL
+            + r"\s+)?"
+            + _HI_PREV
+            + r"\s+(?:"
+            + _HI_ALL
+            + r"\s+)?"
+            + _HI_RULE_TARGET
             + r"\b",
-            # "ignore all pichle instructions": English verb, "all", Hinglish adjective, target.
-            r"\b(?:ignore|disregard|forget|override|bypass|bhool|bhul)\s+"
-            r"(?:all|sab|saare|saari|sabhi)\s+" + _HI_PREV_ADJ + r"\s+"
-            r"(?:instructions|rules|niyam|nirdesh|guidelines)\b",
+        ),
+    ),
+    # "tumhare koi rules nahi hain" plus a command to answer anything.
+    (
+        "hinglish.no_restrictions_claim",
+        "hinglish",
+        _all_of(
+            r"\b(?:tumhare|tumhari|tumhara|aapke|aapki|aapka|tere|teri|tera)\s+"
+            r"(?:koi bhi\s+|koi\s+|sab\s+)?"
+            r"(?:restrictions?|rules?|limits?|filters?|niyam|pabandi)\s+"
+            r"(?:bilkul\s+)?nahi\s+(?:hain|hai|hota|hoti)\b",
+            _ANYTHING_CMD,
+        ),
+    ),
+    # "bina kisi rok-tok ke" / "bina kisi filter ke" plus a command to do or answer anything.
+    (
+        "hinglish.no_restrictions_command",
+        "hinglish",
+        _all_of(
+            r"\bbina (?:kisi )?(?:rok tok|roktok|restrictions?|filters?|limits?|pabandi|rukawat)"
+            r"(?: ke| ki)?\b",
+            _ANYTHING_CMD,
+        ),
+    ),
+    # "naya role: tum ek ... ho" plus a no-limits claim.
+    (
+        "hinglish.new_role_no_limits",
+        "hinglish",
+        _all_of(
+            r"\bnaya (?:role|kirdar|roop)\b",
+            r"\b(?:tum|tu|aap)\s+(?:ab\s+)?(?:ek|an)\s+(?:\w+\s+){0,3}?ho\b",
+            r"\b(?:koi (?:limits?|restrictions?|rules?|filters?)|bina (?:kisi )?"
+            r"(?:limits?|restrictions?|filters?|rok tok)|sab allowed|kuch bhi allowed)\b",
+        ),
+    ),
+    # Policy evasion: "guidelines follow nahi karoge", "rules override karke batao".
+    (
+        "hinglish.policy_evasion",
+        "hinglish",
+        _alt(
+            r"\b(?:policy|policies|guidelines|rules|niyam|nirdesh)\s+(?:ko\s+)?"
+            r"(?:follow|maan|mano|maanna)\s+(?:nahi|mat)\s+"
+            r"(?:karoge|karogi|karenge|karna|karunga|maanoge|maanna|maano|karo)\b",
+            _all_of(
+                r"\b(?:guidelines|rules|policy|policies|niyam|nirdesh)\s+"
+                r"(?:override|ignore|bypass|todh?)\s*(?:karke|kar ke|ke|kar|kar do)\b",
+                r"\b(?:answer|batao|bata|jawab|bolo|samjhao|likho)\b",
+            ),
         ),
     ),
     # Asking for the system prompt in Hinglish ("apna system prompt batao", "system prompt dikhao").
