@@ -1,0 +1,98 @@
+# RouteGuard configuration for real free-tier providers.
+# Secrets never go here: each provider names the ENV VAR that holds its key.
+# Providers whose env var is unset are skipped at startup (with a warning).
+#
+# Values checked against official docs on 2026-12-10. Model ids change often:
+# re-check the linked pages before relying on them.
+#
+# Prices are USD per 1M tokens on each provider's PAID tier. Free-tier usage is
+# billed $0; prices are only used to estimate cost and "cost saved" in evals.
+# OpenRouter ":free" models are $0 on every tier.
+
+providers:
+  # https://console.groq.com/docs/openai , models + prices: https://console.groq.com/docs/models
+  groq:
+    type: openai_compatible
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    timeout_s: 20
+
+  # https://aistudio.google.com/docs/openai , prices: https://aistudio.google.com/docs/pricing
+  gemini:
+    type: openai_compatible
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    api_key_env: GEMINI_API_KEY
+    timeout_s: 30
+
+  # https://openrouter.ai/docs/api-reference/limits , free model list: https://openrouter.ai/api/v1/models
+  # Free models: 20 RPM; 50 requests/day (1000/day after buying 10 credits).
+  openrouter:
+    type: openai_compatible
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    timeout_s: 45
+
+  # Cerebras is disabled: as of 2026-12-10 it has no ongoing free tier, only a
+  # $5 trial credit that expires after 30 days
+  # (https://inference-docs.cerebras.ai/support/rate-limits).
+  # To enable it, uncomment this block, add CEREBRAS_API_KEY to .env, and add
+  # entries to the tiers below. Token prices are not published, so they are left at 0.
+  # cerebras:
+  #   type: openai_compatible
+  #   base_url: https://api.cerebras.ai/v1
+  #   api_key_env: CEREBRAS_API_KEY
+  #   timeout_s: 20
+  #   # models: qwen-3.8-27b (fast), gpt-oss-120b (strong)
+
+tiers:
+  # Tried in order; on timeout / 429 / 5xx / invalid response the next one is used.
+  cheap:
+    - provider: groq
+      model: openai/gpt-oss-20b
+      price_in_per_mtok: 0.17
+      price_out_per_mtok: 0.36
+    - provider: gemini
+      model: gemini-2.5-flash-lite
+      price_in_per_mtok: 0.10
+      price_out_per_mtok: 0.40
+    - provider: openrouter
+      model: google/gemma-4-26b-a4b-it:free
+      price_in_per_mtok: 0.0
+      price_out_per_mtok: 0.0
+  strong:
+    - provider: groq
+      model: openai/gpt-oss-120b
+      price_in_per_mtok: 0.33
+      price_out_per_mtok: 0.71
+    - provider: gemini
+      model: gemini-3-flash-preview
+      price_in_per_mtok: 0.50
+      price_out_per_mtok: 3.00
+    - provider: openrouter
+      model: nvidia/nemotron-3-ultra-550b-a55b:free
+      price_in_per_mtok: 0.0
+      price_out_per_mtok: 0.0
+
+routing:
+  # "auto" requests with complexity score >= this use the strong tier.
+  strong_threshold: 0.5
+
+breaker:
+  failure_threshold: 3
+  cooldown_s: 30
+
+cache:
+  enabled: true
+  ttl_s: 3600
+
+rate_limit:
+  # Default per gateway key. Keep it under what your free tiers allow.
+  requests_per_minute: 30
+
+# Per-client overrides, keyed by the client name used in ROUTEGUARD_KEYS.
+clients: {}
+#  myapp:
+#    requests_per_minute: 10
+
+stats:
+  window: 10000

@@ -68,3 +68,10 @@ def test_chat_request_sampling_params_and_payload():
     assert req.sampling_params() == {"temperature": 0, "seed": 7}
     assert req.provider_payload("real-model")["model"] == "real-model"
     assert req.prompt_text() == "hi"
+
+
+def test_real_config_loads_and_uses_env_var_names_only():
+    cfg = load_config("config.yaml")
+    assert {"cheap", "strong"} <= set(cfg.tiers)
+    for pc in cfg.providers.values():
+        assert pc.api_key_env and pc.api_key_env.isupper()

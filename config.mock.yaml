@@ -1,5 +1,6 @@
 # Mock-only configuration: runs the whole gateway with no API keys.
 # Use with ROUTEGUARD_CONFIG=config.mock.yaml
+# Prices copy the Groq paid-tier prices in config.yaml so mock cost estimates are realistic.
 
 providers:
   mock_fast:
@@ -20,21 +21,21 @@ tiers:
   cheap:
     - provider: mock_flaky
       model: mock-small
-      price_in_per_mtok: 0.05
-      price_out_per_mtok: 0.08
+      price_in_per_mtok: 0.17
+      price_out_per_mtok: 0.36
     - provider: mock_fast
       model: mock-small
-      price_in_per_mtok: 0.05
-      price_out_per_mtok: 0.08
+      price_in_per_mtok: 0.17
+      price_out_per_mtok: 0.36
   strong:
     - provider: mock_strong
       model: mock-large
-      price_in_per_mtok: 0.59
-      price_out_per_mtok: 0.79
+      price_in_per_mtok: 0.33
+      price_out_per_mtok: 0.71
     - provider: mock_fast
       model: mock-large
-      price_in_per_mtok: 0.59
-      price_out_per_mtok: 0.79
+      price_in_per_mtok: 0.33
+      price_out_per_mtok: 0.71
 
 routing:
   strong_threshold: 0.5
