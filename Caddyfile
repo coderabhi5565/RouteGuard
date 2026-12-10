@@ -1,7 +1,6 @@
 # Used only by the optional "tls" compose profile. Caddy gets a free Let's Encrypt
 # certificate for $DOMAIN automatically (ports 80 and 443 must be open on the VM).
 {$DOMAIN} {
-	encode gzip
 	reverse_proxy gateway:8000 {
 		# Keep streaming responses flowing without buffering.
 		flush_interval -1
