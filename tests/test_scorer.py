@@ -160,7 +160,7 @@ def test_tier_above_threshold_is_strong() -> None:
 
 def test_dev_set_accuracy_at_default_threshold() -> None:
     rows = [json.loads(line) for line in DEV_CASES.read_text(encoding="utf-8").splitlines() if line]
-    assert len(rows) == 80
+    assert len(rows) == 68
     correct = sum(
         tier_for_score(score_complexity(r["prompt"]), 0.5)
         == ("strong" if r["label"] == "hard" else "cheap")

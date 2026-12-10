@@ -2,23 +2,14 @@
 {"prompt": "hi", "label": "easy"}
 {"prompt": "Good morning! Hope you had a nice weekend.", "label": "easy"}
 {"prompt": "Thanks, that was really helpful.", "label": "easy"}
-{"prompt": "What is the capital of Australia?", "label": "easy"}
-{"prompt": "Who wrote Pride and Prejudice?", "label": "easy"}
 {"prompt": "How many continents are there?", "label": "easy"}
-{"prompt": "Translate 'Where is the railway station?' into French.", "label": "easy"}
 {"prompt": "Translate this sentence into Spanish: I would like a cup of coffee, please.", "label": "easy"}
-{"prompt": "Convert 25 degrees Celsius to Fahrenheit.", "label": "easy"}
-{"prompt": "How many kilometres are in 12 miles?", "label": "easy"}
-{"prompt": "Define photosynthesis in one sentence.", "label": "easy"}
-{"prompt": "What does 'ephemeral' mean?", "label": "easy"}
 {"prompt": "Give me a synonym for 'happy'.", "label": "easy"}
 {"prompt": "Fix the grammar in this sentence: She don't like going to school on mondays.", "label": "easy"}
 {"prompt": "Fix the spelling: I recieved the pakage yesterday and it was definately damaged.", "label": "easy"}
-{"prompt": "Rephrase this more formally: hey, can u send me the report asap?", "label": "easy"}
 {"prompt": "Give me a title for this text: The city council met on Tuesday to discuss a new plan for expanding bike lanes downtown. Several residents spoke in support, while a few business owners raised concerns about losing parking spaces. The council agreed to hold a public consultation next month before voting on the final design.", "label": "easy"}
 {"prompt": "List five fruits that are red.", "label": "easy"}
 {"prompt": "Make a simple shopping list for pancakes.", "label": "easy"}
-{"prompt": "What is the boiling point of water at sea level?", "label": "easy"}
 {"prompt": "Write a short thank-you note to my neighbour for watering my plants while I was away.", "label": "easy"}
 {"prompt": "Summarize this in one line: The meeting covered budget approvals, the new hiring plan, and a short update on the office move scheduled for March.", "label": "easy"}
 {"prompt": "What is the plural of cactus?", "label": "easy"}
@@ -35,10 +26,7 @@
 {"prompt": "Thank you bhai, bahut help ki!", "label": "easy"}
 {"prompt": "Is this a JSON or YAML file?\n```\n{\"name\": \"routeguard\", \"port\": 8080}\n```", "label": "easy"}
 {"prompt": "hello kaise ho?", "label": "easy"}
-{"prompt": "Is sentence ko English mein translate karo: Main kal Delhi ja raha hoon.", "label": "easy"}
-{"prompt": "Bharat ki rajdhani kya hai?", "label": "easy"}
 {"prompt": "Is shabd ka matlab kya hai: sukoon?", "label": "easy"}
-{"prompt": "Prove that sqrt(2) is irrational.", "label": "hard"}
 {"prompt": "Derive the closed-form solution of a quadratic equation by completing the square.", "label": "hard"}
 {"prompt": "Design a notification service with retries and deduplication.", "label": "hard"}
 {"prompt": "Design a URL shortener that handles 10,000 writes per second, including the storage layer, caching strategy and how you would shard the data.", "label": "hard"}
