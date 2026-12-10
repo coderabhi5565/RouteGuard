@@ -15,8 +15,8 @@ docker compose --profile tls up -d --build   # the same, plus HTTPS through Cadd
 | `Dockerfile` | Builds the gateway image in two stages. The first installs the package into a virtualenv; the second copies only that virtualenv, `config.yaml` and `config.mock.yaml` into a clean `python:3.12-slim`. Runs as a non-root user (uid 10001), has a `HEALTHCHECK` on `/health`, and starts one uvicorn worker. | Small image with no build tools, and nothing runs as root. One worker because circuit breakers live in process memory (see "Known limits"). |
 | `.dockerignore` | Keeps `.env`, `.git`, the virtualenv, tests, evals, docs and scripts out of the build. | Secrets must never end up in an image layer, and a smaller build context builds faster. |
 | `docker-compose.yml` | Defines the `gateway`, `redis` and `postgres` services, plus an optional `caddy` service under the `tls` profile. | The whole stack, with health checks, restart policies, memory limits and named volumes, in one file. |
-| `Caddyfile` | Caddy config: HTTPS for `$DOMAIN`, compression, and a reverse proxy to the gateway with streaming flushed straight away (`flush_interval -1`). | Free automatic TLS certificates without extra setup. Without immediate flushing, streamed tokens would arrive in bursts. |
-| `.env.example` | Now also lists `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and an optional `DOMAIN`. | Compose reads them from `.env` to create the database and build `DATABASE_URL`. |
+| `Caddyfile` | Caddy config: HTTPS for `$DOMAIN` and a reverse proxy to the gateway with streaming flushed straight away (`flush_interval -1`). No compression, so streamed replies are never buffered by an encoder. | Free automatic TLS certificates without extra setup. Without immediate flushing, streamed tokens would arrive in bursts. |
+| `.env.example` | Now defaults to `config.mock.yaml`, so a fresh copy starts with no provider keys. Also lists `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and an optional `DOMAIN`. | Compose reads them from `.env` to create the database and build `DATABASE_URL`. |
 
 ## How the services fit together
 
@@ -41,27 +41,34 @@ docker compose --profile tls up -d --build   # the same, plus HTTPS through Cadd
 
 ## What was checked, and how
 
-These checks were run by hand on an Apple Silicon Mac (Docker 29.9.3, aarch64)
-on 2026-12-10:
+These checks were run **by hand**, not by a script in the repo, on an Apple
+Silicon Mac (Docker 29.9.3, aarch64) on 2026-12-10. The commands are below each
+step so they can be repeated. The stack test used a compose override file that set
+`ROUTEGUARD_CONFIG=config.mock.yaml` and a test gateway key.
 
 1. `docker buildx build --platform linux/arm64 -t routeguard:arm64-test --load .`
-   built successfully. The image is arm64 and about 309 MB.
+   built successfully. The image is arm64 and about 309 MB
+   (`docker image inspect routeguard:arm64-test --format '{{.Architecture}} {{.Size}}'`).
 2. `docker compose config -q` passed, with and without `--profile tls`.
-3. The full stack ran with the mock config (`ROUTEGUARD_CONFIG=config.mock.yaml`):
+3. The full stack ran with the mock config (`docker compose up -d --build`, then
+   `curl` requests to `/health`, `/v1/chat/completions` and `/stats`):
    - all three services became `healthy`, and `/health` returned 200;
    - a prompt containing an email and a phone number at temperature 0 returned
      200 twice, the second time as a cache hit from Redis;
    - a streamed request ended with `[DONE]`;
    - an injection prompt was rejected with 400;
    - `/stats` showed 4 requests and a cache hit rate of 0.5;
-   - PostgreSQL held 4 `request_logs` rows and the expected `guard_events`
+   - PostgreSQL held 4 `request_logs` rows
+     (`docker compose exec postgres psql -U routeguard -d routeguard -c "select count(*) from request_logs"`) and the expected `guard_events`
      (injection/block, pii_email/redact, pii_phone/redact);
-   - Redis held only hashed cache keys and rate-limit counters, and the gateway
-     logs contained none of the email or phone values.
+   - Redis held only hashed cache keys and rate-limit counters
+     (`docker compose exec redis redis-cli --scan`), and the gateway logs
+     (`docker compose logs gateway`) contained none of the email or phone values.
 4. After `docker compose down` and `up -d` (without `-v`), the 4 request rows were
    still there, and every container reported `restart=unless-stopped`.
 
-An amd64 build was not run on a real x86-64 machine.
+An amd64 build was not run on a real x86-64 machine, and the `tls` profile
+(Caddy) was not tested end to end, because that needs a public domain.
 
 ## Deploying on a VM
 

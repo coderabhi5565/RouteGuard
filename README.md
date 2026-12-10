@@ -58,8 +58,8 @@ Option A, Docker (gateway + Redis + PostgreSQL):
 
 ```bash
 cp .env.example .env
-# edit .env: set ROUTEGUARD_CONFIG=config.mock.yaml,
-# a gateway key in ROUTEGUARD_KEYS, and a POSTGRES_PASSWORD
+# edit .env: set a gateway key in ROUTEGUARD_KEYS and a POSTGRES_PASSWORD
+# (ROUTEGUARD_CONFIG=config.mock.yaml is already the default there)
 docker compose up -d --build
 curl -s localhost:8000/health
 ```
@@ -231,7 +231,11 @@ python -m evals.guard_eval --real --json results/guard_real.json
 These numbers are **gateway overhead only**. The load test runs against
 **MockProvider with 0 ms latency**, so no LLM time is included. Client and
 gateway share one laptop (Apple Silicon, 10 cores, Python 3.12), one uvicorn
-worker, no streaming.
+worker, no streaming. The script uses its own config
+(`scripts/loadtest_config.yaml`) with the **response cache turned off**, so every
+request goes through routing, guards and the mock provider. The "Redis +
+PostgreSQL" rows used Redis and PostgreSQL installed locally on the laptop, not
+the Docker Compose containers.
 
 | Setup | Concurrency | Requests | Throughput | p50 | p95 | p99 | Errors |
 |---|---|---|---|---|---|---|---|
@@ -248,12 +252,15 @@ produced it, for example:
 python -m scripts.load_test --requests 2000 --concurrency 1 --warmup 200 --json results/load_c1_memory.json
 python -m scripts.load_test --requests 5000 --concurrency 20 --warmup 200 --json results/load_c20_memory.json
 # Redis + PostgreSQL runs need both running locally:
+python -m scripts.load_test --requests 2000 --concurrency 1 --warmup 200 \
+  --redis-url redis://localhost:6395/0 --database-url postgresql:///routeguard_load \
+  --json results/load_c1_redis_pg.json
 python -m scripts.load_test --requests 5000 --concurrency 20 --warmup 200 \
   --redis-url redis://localhost:6395/0 --database-url postgresql:///routeguard_load \
   --json results/load_c20_redis_pg.json
 ```
 
-Run 1 and run 2 are the same command. Expect roughly 30% run-to-run variance on
+Run 1 and run 2 are the same command (run 2 wrote `results/load_c1_memory_run2.json`). Expect roughly 30% run-to-run variance on
 a laptop. At concurrency 20 a single Python process saturates near 500 req/s,
 and latency is mostly queueing.
 
