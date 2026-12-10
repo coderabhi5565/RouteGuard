@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RouteGuard dashboard</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --surface: #ffffff;
+    --text: #191919;
+    --secondary: #666666;
+    --border: #e5e5e5;
+    --bar: #257de0;
+    --closed: #0aac23;
+    --half-open: #fbb315;
+    --open: #e5484d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #191919;
+      --text: #efefef;
+      --secondary: #9c9c9c;
+      --border: #333333;
+      --bar: #338ced;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    font-family: system-ui, sans-serif;
+    background: var(--surface);
+    color: var(--text);
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .secondary { color: var(--secondary); font-size: 13px; }
+  input {
+    font: inherit;
+    padding: 6px 8px;
+    min-width: 240px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  #error { color: var(--open); min-height: 1.2em; margin: 0 0 12px; font-size: 14px; }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .tile { border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .tile .num { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tile .lbl { color: var(--secondary); font-size: 12px; margin-top: 4px; }
+  .panels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 24px;
+    margin-bottom: 24px;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 14px;
+  }
+  .track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .bar { display: block; height: 10px; min-width: 2px; background: var(--bar);
+         border-radius: 0 4px 4px 0; }
+  .val { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--secondary); font-weight: 500; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  footer { color: var(--secondary); font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>RouteGuard</h1>
+    <div class="secondary" id="updated">Not loaded yet</div>
+  </div>
+  <label class="secondary">Gateway key
+    <input id="key" type="password" autocomplete="off" spellcheck="false">
+  </label>
+</header>
+<p id="error" role="alert"></p>
+
+<section class="tiles" id="tiles" aria-label="Summary"></section>
+
+<section class="panels">
+  <div>
+    <h2>Requests by provider</h2>
+    <div id="by-provider"></div>
+    <table><thead><tr><th>Provider</th><th class="num">Requests</th></tr></thead>
+      <tbody id="by-provider-table"></tbody></table>
+  </div>
+  <div>
+    <h2>Requests by tier</h2>
+    <div id="by-tier"></div>
+    <table><thead><tr><th>Tier</th><th class="num">Requests</th></tr></thead>
+      <tbody id="by-tier-table"></tbody></table>
+  </div>
+</section>
+
+<section>
+  <h2>Provider health</h2>
+  <table>
+    <thead><tr><th>Provider</th><th>State</th><th class="num">Consecutive failures</th></tr></thead>
+    <tbody id="health-table"></tbody>
+  </table>
+  <footer>Refreshes every 5 seconds. Gateway key is kept for this browser session only.</footer>
+</section>
+
+<script>
+(() => {
+  const KEY_STORAGE = "routeguard-key";
+  const STATES = {
+    closed: ["● closed", "var(--closed)"],
+    half_open: ["◐ half-open", "var(--half-open)"],
+    open: ["✕ open", "var(--open)"],
+  };
+  const $ = (id) => document.getElementById(id);
+  const keyInput = $("key");
+
+  // Builds nodes from props and children. Data only ever enters through textContent.
+  function el(tag, props = {}, children = []) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  }
+  const cell = (text, cls) => el("td", { textContent: String(text), className: cls || "" });
+  const pct = (v) => (v * 100).toFixed(1) + "%";
+  const ms = (v) => (v == null ? "–" : v.toFixed(1));
+
+  async function getJson(url, headers = {}) {
+    let res;
+    try {
+      res = await fetch(url, { headers, cache: "no-store" });
+    } catch {
+      throw new Error("Cannot reach the gateway (network error).");
+    }
+    if (res.status === 401) throw new Error("Gateway key rejected (401). Re-enter the key.");
+    if (!res.ok) throw new Error(`${url} failed with HTTP ${res.status}.`);
+    return res.json();
+  }
+
+  function renderTiles(s) {
+    const tiles = [
+      [s.total_requests.toLocaleString(), "Total requests"],
+      [pct(s.error_rate), "Error rate"],
+      [pct(s.cache_hit_rate), "Cache hit rate"],
+      [pct(s.fallback_rate), "Fallback rate"],
+      [s.cost.per_request_usd.toFixed(6), "Cost per request (USD)"],
+      [ms(s.latency_ms.uncached.p50), "p50 uncached latency (ms)"],
+      [ms(s.latency_ms.uncached.p95), "p95 uncached latency (ms)"],
+      [ms(s.latency_ms.cached.p50), "p50 cached latency (ms)"],
+      [ms(s.latency_ms.cached.p95), "p95 cached latency (ms)"],
+    ];
+    $("tiles").replaceChildren(
+      ...tiles.map(([num, lbl]) =>
+        el("div", { className: "tile" }, [
+          el("div", { className: "num", textContent: num }),
+          el("div", { className: "lbl", textContent: lbl }),
+        ])
+      )
+    );
+  }
+
+  // One series per chart: one color, value at the bar end, exact count in the tooltip.
+  function renderBars(name, counts, barsId, tableId) {
+    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    const max = Math.max(1, ...entries.map(([, n]) => n));
+    const rows = entries.map(([label, n]) => {
+      const bar = el("span", { className: "bar", title: `${label}: ${n}` });
+      bar.style.width = `${((n / max) * 100).toFixed(1)}%`;
+      return el("div", { className: "row", title: `${label}: ${n}` }, [
+        el("span", { textContent: label }),
+        el("span", { className: "track" }, [bar, el("span", { className: "val", textContent: n })]),
+      ]);
+    });
+    $(barsId).replaceChildren(...(rows.length ? rows : [el("div", { className: "secondary", textContent: `No ${name} data yet.` })]));
+    $(tableId).replaceChildren(
+      ...(entries.length
+        ? entries.map(([label, n]) => el("tr", {}, [cell(label), cell(n, "num")]))
+        : [el("tr", {}, [cell("No data", "secondary"), cell("0", "num")])])
+    );
+  }
+
+  function renderHealth(h) {
+    const rows = Object.entries(h.providers).map(([name, p]) => {
+      const [text, color] = STATES[p.state] || [p.state, "var(--text)"];
+      const status = el("td", {}, [el("span", { textContent: text })]);
+      status.firstChild.style.color = color;
+      return el("tr", {}, [cell(name), status, cell(p.consecutive_failures, "num")]);
+    });
+    $("health-table").replaceChildren(...rows);
+  }
+
+  async function refresh() {
+    const key = sessionStorage.getItem(KEY_STORAGE) || "";
+    try {
+      const health = await getJson("/health");
+      renderHealth(health);
+      if (!key) {
+        $("error").textContent = "Enter the gateway key to load request statistics.";
+        return;
+      }
+      const stats = await getJson("/stats", { Authorization: `Bearer ${key}` });
+      renderTiles(stats);
+      renderBars("provider", stats.by_provider, "by-provider", "by-provider-table");
+      renderBars("tier", stats.by_tier, "by-tier", "by-tier-table");
+      $("error").textContent = "";
+      $("updated").textContent = `Last updated ${new Date().toLocaleTimeString()}`;
+    } catch (err) {
+      $("error").textContent = err.message;
+    }
+  }
+
+  keyInput.value = sessionStorage.getItem(KEY_STORAGE) || "";
+  keyInput.addEventListener("change", () => {
+    sessionStorage.setItem(KEY_STORAGE, keyInput.value.trim());
+    refresh();
+  });
+  refresh();
+  setInterval(refresh, 5000);
+})();
+</script>
+</body>
+</html>
