@@ -4,23 +4,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-# Request fields that change the completion. All of them go into the cache key.
-SAMPLING_FIELDS = (
-    "temperature",
-    "top_p",
-    "max_tokens",
-    "max_completion_tokens",
-    "stop",
-    "n",
-    "seed",
-    "presence_penalty",
-    "frequency_penalty",
-    "logit_bias",
-    "response_format",
-    "tools",
-    "tool_choice",
-)
-
 
 class ChatMessage(BaseModel):
     model_config = ConfigDict(extra="allow")
@@ -38,10 +21,6 @@ class ChatRequest(BaseModel):
     top_p: float | None = None
     max_tokens: int | None = None
     stream: bool = False
-
-    def sampling_params(self) -> dict[str, Any]:
-        data = self.model_dump(exclude_none=True)
-        return {k: data[k] for k in SAMPLING_FIELDS if k in data}
 
     def prompt_text(self) -> str:
         """All message text joined, used by the complexity scorer. Never logged."""

@@ -55,7 +55,7 @@ def test_fake_clock_advances():
     assert c.now() == 102.5 and c.monotonic() == 102.5
 
 
-def test_chat_request_sampling_params_and_payload():
+def test_chat_request_payload_and_prompt_text():
     req = ChatRequest.model_validate(
         {
             "model": "auto",
@@ -65,7 +65,6 @@ def test_chat_request_sampling_params_and_payload():
             "stream": False,
         }
     )
-    assert req.sampling_params() == {"temperature": 0, "seed": 7}
     assert req.provider_payload("real-model")["model"] == "real-model"
     assert req.prompt_text() == "hi"
 

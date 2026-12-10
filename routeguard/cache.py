@@ -19,13 +19,17 @@ def is_cacheable(request: ChatRequest) -> bool:
     return not request.stream and request.temperature is not None and request.temperature == 0
 
 
+# Request fields that never change the completion, so they are left out of the key.
+CACHE_IGNORED_FIELDS = ("stream", "stream_options", "user")
+
+
 def cache_key(request: ChatRequest, prefix: str = "rg:cache") -> str:
-    # The requested model (e.g. "auto") is part of the key, not the resolved upstream model.
-    payload = {
-        "model": request.model,
-        "messages": [m.model_dump(exclude_none=True) for m in request.messages],
-        "params": request.sampling_params(),
-    }
+    # The whole request (including unknown pass-through fields) is keyed, so any parameter that
+    # reaches the provider is part of the key. The requested model (e.g. "auto"), not the
+    # resolved upstream model, is part of the dump.
+    payload = request.model_dump(exclude_none=True)
+    for field in CACHE_IGNORED_FIELDS:
+        payload.pop(field, None)
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return f"{prefix}:{digest}"

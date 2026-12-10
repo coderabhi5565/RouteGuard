@@ -126,6 +126,47 @@ def test_key_ignores_stream_and_user() -> None:
     assert cache_key(make_request(stream=False, user="bob")) == base
 
 
+def test_key_ignores_stream_options() -> None:
+    base = cache_key(make_request())
+    assert cache_key(make_request(stream_options={"include_usage": True})) == base
+
+
+def test_key_includes_unknown_extra_fields() -> None:
+    base = cache_key(make_request())
+    assert cache_key(make_request(reasoning_effort="high")) != base
+    assert cache_key(make_request(reasoning_effort="high")) != cache_key(
+        make_request(reasoning_effort="low")
+    )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"top_k": 40},
+        {"min_p": 0.1},
+        {"repetition_penalty": 1.2},
+        {"logprobs": True, "top_logprobs": 3},
+        {"parallel_tool_calls": False},
+        {"verbosity": "low"},
+        {"modalities": ["text"]},
+    ],
+)
+def test_key_changes_with_provider_extra_params(overrides: dict[str, Any]) -> None:
+    assert cache_key(make_request(**overrides)) != cache_key(make_request())
+
+
+def test_key_keeps_message_order() -> None:
+    a = make_request(messages=[{"role": "user", "content": "a"}, {"role": "user", "content": "b"}])
+    b = make_request(messages=[{"role": "user", "content": "b"}, {"role": "user", "content": "a"}])
+    assert cache_key(a) != cache_key(b)
+
+
+def test_key_ignores_nested_dict_field_order() -> None:
+    a = make_request(response_format={"type": "json_object", "x": 1})
+    b = make_request(response_format={"x": 1, "type": "json_object"})
+    assert cache_key(a) == cache_key(b)
+
+
 # ResponseCache backends
 
 
