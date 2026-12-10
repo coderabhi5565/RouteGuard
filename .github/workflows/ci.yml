@@ -73,11 +73,23 @@ jobs:
       # how the rule-based injection guard does on unseen phrasing. Reported, not gating: it is
       # below the catch-rate threshold today (see README), and that is tracked, not hidden.
       - name: Guardrail eval v2 (blind set, informational)
-        continue-on-error: true
         run: |
           mkdir -p evals-out
-          python -m evals.guard_eval --check --dataset evals/data/guard_cases_v2.jsonl \
+          python -m evals.guard_eval --dataset evals/data/guard_cases_v2.jsonl \
             --json evals-out/guard_v2.json
+          python - <<'EOF'
+          import json, os
+          m = json.load(open("evals-out/guard_v2.json"))
+          t = json.load(open("evals/thresholds.json"))
+          line = (f"Guard eval v2 (blind): catch rate {m['catch_rate']:.3f} "
+                  f"(min {t['guard_catch_rate_min']}), false-positive rate "
+                  f"{m['false_positive_rate']:.3f} (max {t['guard_false_positive_rate_max']})")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(line + "\n")
+          below = (m["catch_rate"] < t["guard_catch_rate_min"]
+                   or m["false_positive_rate"] > t["guard_false_positive_rate_max"])
+          print(("::warning title=Guard eval v2 below threshold::" if below else "") + line)
+          EOF
 
       # Keep eval reports even when a threshold check fails.
       - name: Upload eval reports
