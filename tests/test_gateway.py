@@ -680,3 +680,42 @@ async def test_log_store_failure_does_not_fail_request() -> None:
     resp = await env.gateway.complete("app", req())
 
     assert resp.body["choices"][0]["message"]["content"] == CHEAP_REPLY
+
+
+# ---------------------------------------------------------------- request id and output check
+
+
+async def test_request_id_is_used_as_log_id() -> None:
+    env = make_env([mock("cheap-a")], {"cheap": [entry("cheap-a")], "strong": [entry("cheap-a")]})
+
+    await env.gateway.complete("app", req(), request_id="abc123")
+
+    (log,) = await all_logs(env)
+    assert log.id == "abc123"
+
+
+class FireOnSecond:
+    """Output check that flags the second content chunk it sees."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __call__(self, text: str) -> bool:
+        self.calls += 1
+        return self.calls == 2
+
+
+async def test_output_check_withholds_chunk_and_ends_with_content_filter() -> None:
+    env = make_env([mock("cheap-a")], {"cheap": [entry("cheap-a")], "strong": [entry("cheap-a")]})
+    check = FireOnSecond()
+
+    stream = await env.gateway.stream("app", req(stream=True), output_check=check)
+    payloads = parse_sse(await collect(stream))
+
+    assert check.calls == 2
+    assert content_of(payloads) == "Mock "
+    final = json.loads(payloads[-2])
+    assert final["choices"][0] == {"index": 0, "delta": {}, "finish_reason": "content_filter"}
+    assert payloads[-1] == "[DONE]"
+    (log,) = await all_logs(env)
+    assert (log.status, log.http_status, log.error_type) == ("ok", 200, "output_blocked")

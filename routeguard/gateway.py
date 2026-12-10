@@ -4,7 +4,7 @@ import asyncio
 import copy
 import logging
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, NoReturn
 
@@ -80,7 +80,7 @@ class GatewayResponse:
 @dataclass
 class GatewayStream:
     headers: dict[str, str]
-    events: AsyncIterator[bytes]
+    events: AsyncGenerator[bytes, None]
 
 
 @dataclass
@@ -89,6 +89,7 @@ class _RequestContext:
     requested_model: str
     stream: bool
     t0: float
+    request_id: str | None = None
     route: RouteDecision | None = None
 
 
@@ -96,8 +97,10 @@ class Gateway:
     def __init__(self, deps: GatewayDeps) -> None:
         self._deps = deps
 
-    async def complete(self, client: str, request: ChatRequest) -> GatewayResponse:
-        ctx = self._new_context(client, request, stream=False)
+    async def complete(
+        self, client: str, request: ChatRequest, *, request_id: str | None = None
+    ) -> GatewayResponse:
+        ctx = self._new_context(client, request, stream=False, request_id=request_id)
         route = await self._route(ctx, request)
 
         cacheable = self._deps.cache_config.enabled and is_cacheable(request)
@@ -114,8 +117,15 @@ class Gateway:
         cache_state = "miss" if cacheable else "bypass"
         return await self._serve_fresh(ctx, route, entry, completion, key, passed_over, cache_state)
 
-    async def stream(self, client: str, request: ChatRequest) -> GatewayStream:
-        ctx = self._new_context(client, request, stream=True)
+    async def stream(
+        self,
+        client: str,
+        request: ChatRequest,
+        *,
+        request_id: str | None = None,
+        output_check: Callable[[str], bool] | None = None,
+    ) -> GatewayStream:
+        ctx = self._new_context(client, request, stream=True, request_id=request_id)
         route = await self._route(ctx, request)
 
         async def attempt(entry: TierEntry) -> tuple[AsyncGenerator[Chunk, None], list[Chunk]]:
@@ -130,6 +140,7 @@ class Gateway:
             self._deps.breakers.get(entry.provider),
             len(request.prompt_text()),
             self._stream_finisher(ctx, entry, passed_over),
+            output_check=output_check,
         )
         headers = _headers(route, entry.provider, entry.model, "bypass", passed_over)
         return GatewayStream(headers=headers, events=events)
@@ -196,11 +207,13 @@ class Gateway:
         status: str,
         http_status: int,
         error_type: str,
+        *,
+        request_id: str | None = None,
     ) -> None:
         """Record a request the API turned away before routing (e.g. rate limited)."""
         await self._write_log(
             RequestLog(
-                id=uuid.uuid4().hex,
+                id=request_id or uuid.uuid4().hex,
                 ts=self._deps.clock.now(),
                 client=client,
                 requested_model=requested_model,
@@ -221,12 +234,15 @@ class Gateway:
             )
         )
 
-    def _new_context(self, client: str, request: ChatRequest, *, stream: bool) -> _RequestContext:
+    def _new_context(
+        self, client: str, request: ChatRequest, *, stream: bool, request_id: str | None = None
+    ) -> _RequestContext:
         return _RequestContext(
             client=client,
             requested_model=request.model,
             stream=stream,
             t0=self._deps.clock.monotonic(),
+            request_id=request_id,
         )
 
     async def _route(self, ctx: _RequestContext, request: ChatRequest) -> RouteDecision:
@@ -370,7 +386,7 @@ class Gateway:
         route = ctx.route
         await self._write_log(
             RequestLog(
-                id=uuid.uuid4().hex,
+                id=ctx.request_id or uuid.uuid4().hex,
                 ts=clock.now(),
                 client=ctx.client,
                 requested_model=ctx.requested_model,

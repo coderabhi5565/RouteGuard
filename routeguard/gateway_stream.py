@@ -78,8 +78,12 @@ async def relay_events(
     breaker: CircuitBreaker,
     prompt_chars: int,
     finish: FinishCallback,
-) -> AsyncIterator[bytes]:
+    output_check: Callable[[str], bool] | None = None,
+) -> AsyncGenerator[bytes, None]:
     """Yield SSE bytes for the buffered and remaining chunks, then [DONE].
+
+    If `output_check` flags a chunk's text, that chunk is withheld, a final content_filter chunk
+    is sent instead, the upstream is closed, and the log gets error_type "output_blocked".
 
     Calls `finish` exactly once, from finally, so disconnects and errors are logged too.
     """
@@ -90,8 +94,13 @@ async def relay_events(
     try:
         try:
             async for chunk in chunks:
+                text = chunk_text(chunk)
+                if output_check is not None and text and output_check(text):
+                    error_type = "output_blocked"
+                    yield _sse_data(_filtered_chunk(chunk))
+                    break
                 usage = chunk_usage(chunk) or usage
-                text_chars += len(chunk_text(chunk))
+                text_chars += len(text)
                 yield _sse_data(chunk)
         except Exception:
             # Headers are already sent, so the only option is an error event and no [DONE].
@@ -119,3 +128,9 @@ async def relay_events(
 
 def _sse_data(chunk: Chunk) -> bytes:
     return b"data: " + json.dumps(chunk).encode() + b"\n\n"
+
+
+def _filtered_chunk(chunk: Chunk) -> Chunk:
+    """Replaces a withheld chunk: same id, object, created and model, empty delta."""
+    meta = {key: chunk[key] for key in ("id", "object", "created", "model") if key in chunk}
+    return {**meta, "choices": [{"index": 0, "delta": {}, "finish_reason": "content_filter"}]}
