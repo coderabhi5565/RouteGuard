@@ -7,6 +7,9 @@ from typing import Any
 
 from routeguard.storage.models import RequestLog
 
+# Statuses caused by the caller, not by the gateway or its upstreams.
+CLIENT_ERROR_STATUSES = ("bad_request", "rate_limited")
+
 
 def percentile(values: Sequence[float], p: float) -> float | None:
     """Nearest-rank percentile; `p` is in [0, 100]. Returns None for empty input."""
@@ -34,18 +37,36 @@ def _latency_summary(records: Sequence[RequestLog]) -> dict[str, Any]:
 
 
 def compute_stats(records: Sequence[RequestLog]) -> dict[str, Any]:
-    """Summarise a window of request logs. Cost and token totals cover ok requests only."""
+    """Summarise a window of request logs.
+
+    Rates (numerator / denominator):
+    - error_rate: records with status "error" / all records. Gateway and upstream failures only.
+    - client_error_rate: records with status "bad_request" or "rate_limited" / all records.
+    - cache_hit_rate: ok, non-stream records with cache_hit / ok, non-stream records.
+      Streaming responses are never cached, so they are left out of the denominator.
+    - fallback_rate: ok, uncached records with fallbacks > 0 / ok, uncached records.
+
+    "client_disconnected" records count in status_counts only, not in any rate.
+
+    Latency, cost, token and by_provider figures cover status "ok" only. "client_disconnected"
+    is left out for simplicity, even though the upstream call may have completed.
+    """
     ok = [r for r in records if r.status == "ok"]
     cached = [r for r in ok if r.cache_hit]
     uncached = [r for r in ok if not r.cache_hit]
     fallback_hits = [r for r in uncached if r.fallbacks > 0]
+    ok_non_stream = [r for r in ok if not r.stream]
+    ok_non_stream_hits = [r for r in ok_non_stream if r.cache_hit]
     total_cost = sum(r.cost_usd for r in ok)
 
     return {
         "window_requests": len(records),
-        "error_rate": _ratio(sum(1 for r in records if r.status != "ok"), len(records)),
+        "error_rate": _ratio(sum(1 for r in records if r.status == "error"), len(records)),
+        "client_error_rate": _ratio(
+            sum(1 for r in records if r.status in CLIENT_ERROR_STATUSES), len(records)
+        ),
         "status_counts": dict(Counter(r.status for r in records)),
-        "cache_hit_rate": _ratio(len(cached), len(ok)),
+        "cache_hit_rate": _ratio(len(ok_non_stream_hits), len(ok_non_stream)),
         "fallback_rate": _ratio(len(fallback_hits), len(uncached)),
         "latency_ms": {
             "cached": _latency_summary(cached),

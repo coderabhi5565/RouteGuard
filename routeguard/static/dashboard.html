@@ -163,6 +163,7 @@
     const tiles = [
       [s.total_requests.toLocaleString(), "Total requests"],
       [pct(s.error_rate), "Error rate"],
+      [pct(s.client_error_rate), "Client error rate"],
       [pct(s.cache_hit_rate), "Cache hit rate"],
       [pct(s.fallback_rate), "Fallback rate"],
       [s.cost.per_request_usd.toFixed(6), "Cost per request (USD)"],

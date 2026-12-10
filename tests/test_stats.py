@@ -59,6 +59,7 @@ def test_compute_stats_empty():
     assert compute_stats([]) == {
         "window_requests": 0,
         "error_rate": 0.0,
+        "client_error_rate": 0.0,
         "status_counts": {},
         "cache_hit_rate": 0.0,
         "fallback_rate": 0.0,
@@ -75,7 +76,7 @@ def test_compute_stats_empty():
 
 def test_compute_stats_hand_built_window():
     records = [
-        # ok, uncached, no fallback
+        # 1. ok, uncached, no fallback
         _rec(
             tier="simple",
             provider="a",
@@ -84,7 +85,7 @@ def test_compute_stats_hand_built_window():
             prompt_tokens=10,
             completion_tokens=5,
         ),
-        # ok, uncached, one fallback
+        # 2. ok, uncached, one fallback
         _rec(
             tier="complex",
             provider="b",
@@ -94,9 +95,18 @@ def test_compute_stats_hand_built_window():
             prompt_tokens=20,
             completion_tokens=10,
         ),
-        # ok, cache hit (no cost, no tokens)
+        # 3. ok, non-stream cache hit (no cost, no tokens)
         _rec(provider="a", cache_hit=True, latency_ms=2.0),
-        # error: counts toward error_rate and tier only
+        # 4. ok, streaming, never cached: left out of the cache-hit denominator
+        _rec(
+            provider="a",
+            stream=True,
+            latency_ms=150.0,
+            cost_usd=0.004,
+            prompt_tokens=40,
+            completion_tokens=20,
+        ),
+        # 5. error: gateway/upstream failure, counts toward error_rate only
         _rec(
             status="error",
             http_status=500,
@@ -105,29 +115,79 @@ def test_compute_stats_hand_built_window():
             provider="a",
             latency_ms=50.0,
         ),
-        # rate limited: counts toward error_rate and status_counts only
+        # 6. rate limited: client error, counts toward client_error_rate only
         _rec(status="rate_limited", http_status=429, latency_ms=1.0),
+        # 7. bad request: client error, counts toward client_error_rate only
+        _rec(status="bad_request", http_status=400, error_type="invalid_request", latency_ms=1.0),
+        # 8. client closed a stream early: in status_counts and by_tier, in no rate
+        _rec(
+            status="client_disconnected",
+            http_status=200,
+            stream=True,
+            tier="complex",
+            latency_ms=80.0,
+        ),
     ]
 
     stats = compute_stats(records)
 
-    assert stats["window_requests"] == 5
-    assert stats["error_rate"] == 0.4  # 2 of 5 not ok
-    assert stats["status_counts"] == {"ok": 3, "error": 1, "rate_limited": 1}
-    assert stats["cache_hit_rate"] == 0.3333  # 1 hit / 3 ok
-    assert stats["fallback_rate"] == 0.5  # 1 of 2 ok uncached had fallbacks
+    assert stats["window_requests"] == 8
+    # 1 error / 8 records; client_disconnected is not an error
+    assert stats["error_rate"] == 0.125
+    # (1 rate_limited + 1 bad_request) / 8 records
+    assert stats["client_error_rate"] == 0.25
+    assert stats["status_counts"] == {
+        "ok": 4,
+        "error": 1,
+        "rate_limited": 1,
+        "bad_request": 1,
+        "client_disconnected": 1,
+    }
+    # ok non-stream = records 1, 2, 3 (3); hits = record 3 (1); 1 / 3
+    assert stats["cache_hit_rate"] == 0.3333
+    # ok uncached = records 1, 2, 4 (3); with fallback = record 2 (1); 1 / 3
+    assert stats["fallback_rate"] == 0.3333
     assert stats["latency_ms"]["cached"] == {"p50": 2.0, "p95": 2.0, "count": 1}
-    assert stats["latency_ms"]["uncached"] == {"p50": 100.0, "p95": 300.0, "count": 2}
-    assert stats["cost"]["total_usd"] == pytest.approx(0.003)
-    assert stats["cost"]["per_request_usd"] == pytest.approx(0.001)
-    assert stats["tokens"] == {"prompt": 30, "completion": 15}
-    assert stats["by_provider"] == {"a": 1, "b": 1}  # ok, uncached only
-    assert stats["by_tier"] == {"simple": 2, "complex": 1}  # all records with a tier
+    # uncached latencies 100, 150, 300 -> nearest-rank p50 150, p95 300
+    assert stats["latency_ms"]["uncached"] == {"p50": 150.0, "p95": 300.0, "count": 3}
+    # ok only: 0.001 + 0.002 + 0.004 over 4 ok requests
+    assert stats["cost"]["total_usd"] == pytest.approx(0.007)
+    assert stats["cost"]["per_request_usd"] == pytest.approx(0.00175)
+    assert stats["tokens"] == {"prompt": 70, "completion": 35}
+    assert stats["by_provider"] == {"a": 2, "b": 1}  # ok, uncached only
+    assert stats["by_tier"] == {"simple": 2, "complex": 2}  # all records with a tier
+
+
+def test_error_rate_ignores_client_side_and_disconnect_statuses():
+    records = [
+        _rec(status="bad_request", http_status=400),
+        _rec(status="rate_limited", http_status=429),
+        _rec(status="client_disconnected", stream=True),
+        _rec(status="client_disconnected", stream=True),
+    ]
+    stats = compute_stats(records)
+    assert stats["error_rate"] == 0.0
+    assert stats["client_error_rate"] == 0.5  # 2 of 4
+
+
+def test_cache_hit_rate_excludes_streaming_ok_records():
+    records = [
+        _rec(cache_hit=True),  # ok non-stream hit
+        _rec(stream=True),  # ok stream, never cached: not in denominator
+    ]
+    stats = compute_stats(records)
+    assert stats["cache_hit_rate"] == 1.0  # 1 hit / 1 ok non-stream, not 1 / 2
+
+
+def test_cache_hit_rate_with_only_streams_is_zero():
+    stats = compute_stats([_rec(stream=True), _rec(stream=True, latency_ms=20.0)])
+    assert stats["cache_hit_rate"] == 0.0
 
 
 def test_compute_stats_no_ok_requests_avoids_division_by_zero():
     stats = compute_stats([_rec(status="error", http_status=502, error_type="upstream")])
     assert stats["error_rate"] == 1.0
+    assert stats["client_error_rate"] == 0.0
     assert stats["cache_hit_rate"] == 0.0
     assert stats["fallback_rate"] == 0.0
     assert stats["cost"] == {"total_usd": 0.0, "per_request_usd": 0.0}
