@@ -45,6 +45,10 @@ class CircuitBreaker:
         return True
 
     def record_success(self) -> None:
+        if self._raw_state is BreakerState.OPEN and not self._probe_in_flight:
+            # A straggler that started before the breaker opened. Closing on it would skip
+            # the cooldown, so only the half-open probe may close an open breaker.
+            return
         self._raw_state = BreakerState.CLOSED
         self._consecutive_failures = 0
         self._probe_in_flight = False

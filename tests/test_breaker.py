@@ -81,6 +81,39 @@ def test_probe_success_closes() -> None:
     assert breaker.snapshot()["consecutive_failures"] == 0
 
 
+def test_straggler_success_does_not_close_open_breaker() -> None:
+    breaker, clock = make_breaker()
+    open_breaker(breaker)
+    clock.advance(10.0)
+    before = breaker.snapshot()
+
+    breaker.record_success()
+
+    assert breaker.state is BreakerState.OPEN
+    assert breaker.snapshot() == before
+    assert breaker.allow_request() is False
+
+
+def test_straggler_success_after_cooldown_leaves_probe_slot_free() -> None:
+    breaker, clock = make_breaker()
+    open_breaker(breaker)
+    clock.advance(COOLDOWN)
+
+    breaker.record_success()
+
+    assert breaker.state is BreakerState.HALF_OPEN
+    assert breaker.allow_request() is True
+
+
+def test_probe_success_after_cooldown_closes() -> None:
+    breaker, clock = make_breaker()
+    open_breaker(breaker)
+    clock.advance(COOLDOWN)
+    assert breaker.allow_request() is True
+    breaker.record_success()
+    assert breaker.state is BreakerState.CLOSED
+
+
 def test_probe_failure_reopens_with_restarted_cooldown() -> None:
     breaker, clock = make_breaker()
     open_breaker(breaker)
