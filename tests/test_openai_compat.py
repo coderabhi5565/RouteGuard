@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
@@ -50,13 +51,15 @@ async def http_client() -> AsyncIterator[httpx.AsyncClient]:
 
 
 def _provider(
-    client: httpx.AsyncClient, extra_headers: dict[str, str] | None = None
+    client: httpx.AsyncClient,
+    extra_headers: dict[str, str] | None = None,
+    timeout_s: float = 5.0,
 ) -> OpenAICompatProvider:
     return OpenAICompatProvider(
         name="groq",
         base_url=f"{BASE_URL}/",
         api_key=API_KEY,
-        timeout_s=5.0,
+        timeout_s=timeout_s,
         client=client,
         extra_headers=extra_headers,
     )
@@ -136,6 +139,18 @@ async def test_timeout_maps_to_provider_timeout(
     router.post(URL).mock(side_effect=httpx.ReadTimeout("slow"))
     with pytest.raises(ProviderTimeout):
         await _provider(http_client).complete(_request(), "m")
+
+
+async def test_complete_total_deadline_maps_to_provider_timeout(
+    router: respx.MockRouter, http_client: httpx.AsyncClient
+) -> None:
+    async def slow_upstream(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(1)
+        return httpx.Response(200, json=_ok_body())
+
+    router.post(URL).mock(side_effect=slow_upstream)
+    with pytest.raises(ProviderTimeout):
+        await _provider(http_client, timeout_s=0.05).complete(_request(), "m")
 
 
 async def test_connect_error_maps_to_connection_error(

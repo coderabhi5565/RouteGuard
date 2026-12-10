@@ -1,5 +1,6 @@
 """Generic adapter for providers that expose an OpenAI-compatible /chat/completions endpoint."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from typing import Any
@@ -44,9 +45,14 @@ class OpenAICompatProvider:
     async def complete(self, request: ChatRequest, model: str) -> Completion:
         body = self._body(request, model, stream=False)
         try:
-            resp = await self._client.post(
-                self._url, headers=self._headers(), json=body, timeout=self.timeout_s
-            )
+            # httpx's timeout is per network phase, so a slow-dripping upstream could outlast
+            # timeout_s; this total deadline covers the POST and the body read together.
+            async with asyncio.timeout(self.timeout_s):
+                resp = await self._client.post(
+                    self._url, headers=self._headers(), json=body, timeout=self.timeout_s
+                )
+        except TimeoutError:
+            raise ProviderTimeout(f"{self.name} timed out") from None
         except httpx.TimeoutException:
             raise ProviderTimeout(f"{self.name} timed out") from None
         except httpx.TransportError:
@@ -61,6 +67,7 @@ class OpenAICompatProvider:
 
     async def stream(self, request: ChatRequest, model: str) -> AsyncIterator[dict[str, Any]]:
         body = self._body(request, model, stream=True)
+        # No total deadline here on purpose: long streams are legitimate, so timeout_s is per read.
         try:
             async with self._client.stream(
                 "POST", self._url, headers=self._headers(), json=body, timeout=self.timeout_s
