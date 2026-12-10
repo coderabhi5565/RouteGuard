@@ -81,7 +81,7 @@ async def chat_completions(request: Request, client: str = Depends(require_clien
                 client,
                 guarded.request,
                 request_id=request_id,
-                output_check=leak_guard.check if leak_guard else None,
+                output_filter=leak_guard,
             )
             events = result.events
             if leak_guard is not None:

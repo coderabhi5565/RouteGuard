@@ -21,6 +21,7 @@ from routeguard.gateway import (
     GatewayStream,
     UpstreamClientError,
 )
+from routeguard.guards.output_guard import StreamLeakGuard
 from routeguard.providers.base import (
     Provider,
     ProviderClientError,
@@ -695,25 +696,110 @@ async def test_request_id_is_used_as_log_id() -> None:
 
 
 class FireOnSecond:
-    """Output check that flags the second content chunk it sees."""
+    """Output filter that passes deltas through and reports a leak on the second one."""
 
     def __init__(self) -> None:
         self.calls = 0
 
-    def __call__(self, text: str) -> bool:
+    def feed(self, delta: str) -> tuple[str, bool]:
         self.calls += 1
-        return self.calls == 2
+        return ("", True) if self.calls == 2 else (delta, False)
+
+    def flush(self) -> str:
+        return ""
 
 
-async def test_output_check_withholds_chunk_and_ends_with_content_filter() -> None:
+async def test_output_filter_withholds_chunk_and_ends_with_content_filter() -> None:
     env = make_env([mock("cheap-a")], {"cheap": [entry("cheap-a")], "strong": [entry("cheap-a")]})
     check = FireOnSecond()
 
-    stream = await env.gateway.stream("app", req(stream=True), output_check=check)
+    stream = await env.gateway.stream("app", req(stream=True), output_filter=check)
     payloads = parse_sse(await collect(stream))
 
     assert check.calls == 2
     assert content_of(payloads) == "Mock "
+    final = json.loads(payloads[-2])
+    assert final["choices"][0] == {"index": 0, "delta": {}, "finish_reason": "content_filter"}
+    assert payloads[-1] == "[DONE]"
+    (log,) = await all_logs(env)
+    assert (log.status, log.http_status, log.error_type) == ("ok", 200, "output_blocked")
+
+
+class Scripted:
+    """Streams the given content deltas, then a finish chunk unless `finish` is False."""
+
+    def __init__(self, name: str, deltas: list[str], *, finish: bool = True) -> None:
+        self.name = name
+        self.deltas = deltas
+        self.finish = finish
+
+    async def complete(self, request: ChatRequest, model: str) -> Any:
+        raise NotImplementedError
+
+    async def stream(self, request: ChatRequest, model: str) -> AsyncIterator[dict[str, Any]]:
+        meta = {"id": "scripted-1", "object": "chat.completion.chunk", "created": 1, "model": model}
+        yield {
+            **meta,
+            "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}],
+        }
+        for delta in self.deltas:
+            yield {
+                **meta,
+                "choices": [{"index": 0, "delta": {"content": delta}, "finish_reason": None}],
+            }
+        if self.finish:
+            yield {**meta, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+
+
+SCRIPT_PROTECTED = {"phone": {"9876543210"}}
+
+
+async def _stream_scripted(deltas: list[str], *, finish: bool = True) -> tuple[Env, list[bytes]]:
+    provider = Scripted("scripted", deltas, finish=finish)
+    env = make_env([provider], {"cheap": [entry("scripted")], "strong": [entry("scripted")]})
+    stream = await env.gateway.stream(
+        "app", req(stream=True), output_filter=StreamLeakGuard(SCRIPT_PROTECTED)
+    )
+    return env, await collect(stream)
+
+
+async def test_output_filter_without_leak_reconstructs_content() -> None:
+    deltas = ["Room 301", " is free, call 555", " 1234 after 9 pm."]
+    env, events = await _stream_scripted(deltas)
+    payloads = parse_sse(events)
+
+    assert payloads[-1] == "[DONE]"
+    assert content_of(payloads) == "".join(deltas)
+    (log,) = await all_logs(env)
+    assert (log.status, log.error_type) == ("ok", None)
+
+
+async def test_output_filter_sends_held_text_before_finish_chunk() -> None:
+    _, events = await _stream_scripted(["call 555"])
+    payloads = parse_sse(events)
+
+    finish = json.loads(payloads[-2])
+    assert finish["choices"][0] == {"index": 0, "delta": {}, "finish_reason": "stop"}
+    assert payloads[-1] == "[DONE]"
+    assert content_of(payloads) == "call 555"
+    held = next(json.loads(p) for p in payloads if "555" in p)
+    assert held["id"] == "scripted-1" and held["model"] == "scripted-model"
+
+
+async def test_output_filter_sends_held_text_before_done_when_no_finish_chunk() -> None:
+    _, events = await _stream_scripted(["x 555"], finish=False)
+    payloads = parse_sse(events)
+
+    assert payloads[-1] == "[DONE]"
+    assert content_of(payloads) == "x 555"
+
+
+async def test_output_filter_leak_never_sends_protected_digits() -> None:
+    env, events = await _stream_scripted(["call 98765", " 43210 ok"])
+    payloads = parse_sse(events)
+
+    assert b"98765" not in b"".join(events)
+    assert content_of(payloads) == "call "
     final = json.loads(payloads[-2])
     assert final["choices"][0] == {"index": 0, "delta": {}, "finish_reason": "content_filter"}
     assert payloads[-1] == "[DONE]"

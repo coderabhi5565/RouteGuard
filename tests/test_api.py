@@ -512,6 +512,30 @@ def test_output_leak_is_blocked_in_stream(monkeypatch: pytest.MonkeyPatch) -> No
     assert row.error_type == "output_blocked"
 
 
+def test_output_leak_split_across_deltas_never_reaches_sse_bytes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The fake provider streams word by word, so "98765 " is its own delta before "43210." lands.
+    reply_with(monkeypatch, "Call me on 98765 43210.")
+    store = MemoryLogStore()
+    with serving(store=store) as client:
+        resp = client.post(
+            "/v1/chat/completions",
+            json=chat(content=f"My number is {PHONE}", stream=True),
+            headers=AUTH,
+        )
+
+    assert resp.status_code == 200
+    assert "98765" not in resp.text
+    assert "43210" not in resp.text
+    lines = [line for line in resp.text.splitlines() if line.startswith("data: ")]
+    assert lines[-1] == "data: [DONE]"
+    finals = [json.loads(line[len("data: ") :]) for line in lines[:-1]]
+    assert finals[-1]["choices"][0]["finish_reason"] == "content_filter"
+    (row,) = rows_of(store)
+    assert row.error_type == "output_blocked"
+
+
 def test_guardrails_disabled_passes_pii_through(monkeypatch: pytest.MonkeyPatch) -> None:
     recorders = record_providers(monkeypatch)
     config = make_config()

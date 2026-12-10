@@ -19,6 +19,7 @@ from routeguard.gateway_stream import (
     buffer_until_content,
     relay_events,
 )
+from routeguard.guards.output_guard import StreamOutputFilter
 from routeguard.providers.base import Completion, Provider, ProviderError, ProviderRejected
 from routeguard.router import ROUTABLE_MODELS, RouteDecision, UnknownModelError, resolve_route
 from routeguard.schemas import ChatRequest
@@ -123,7 +124,7 @@ class Gateway:
         request: ChatRequest,
         *,
         request_id: str | None = None,
-        output_check: Callable[[str], bool] | None = None,
+        output_filter: StreamOutputFilter | None = None,
     ) -> GatewayStream:
         ctx = self._new_context(client, request, stream=True, request_id=request_id)
         route = await self._route(ctx, request)
@@ -140,7 +141,7 @@ class Gateway:
             self._deps.breakers.get(entry.provider),
             len(request.prompt_text()),
             self._stream_finisher(ctx, entry, passed_over),
-            output_check=output_check,
+            output_filter=output_filter,
         )
         headers = _headers(route, entry.provider, entry.model, "bypass", passed_over)
         return GatewayStream(headers=headers, events=events)

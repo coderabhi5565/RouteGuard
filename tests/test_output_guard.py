@@ -62,10 +62,91 @@ def test_block_completion_replaces_choices_and_does_not_mutate_input() -> None:
     assert body == original
 
 
-def test_stream_leak_guard_detects_phone_split_across_deltas() -> None:
+def _run(guard: StreamLeakGuard, deltas: list[str]) -> tuple[list[str], bool]:
+    """Feed deltas, then flush if no leak. Returns (released pieces, leaked)."""
+    released: list[str] = []
+    for delta in deltas:
+        safe, leaked = guard.feed(delta)
+        released.append(safe)
+        if leaked:
+            return released, True
+    released.append(guard.flush())
+    return released, False
+
+
+def test_stream_leak_guard_holds_back_phone_digits_until_leak() -> None:
     guard = StreamLeakGuard(PROTECTED)
 
-    assert guard.check("Call ") is False
-    assert guard.check("98765") is False
-    assert guard.check(" 43210") is True
+    assert guard.feed("call 98765") == ("call ", False)
+    assert guard.feed(" 43210") == ("", True)
     assert guard.leaked_count == 1
+    assert guard.feed("more text") == ("", True)  # stays stopped once leaked
+
+
+def test_stream_leak_guard_never_releases_protected_digits() -> None:
+    guard = StreamLeakGuard(PROTECTED)
+
+    released, leaked = _run(guard, ["Call ", "98765", " 43210", " now"])
+
+    assert leaked
+    assert "98765" not in "".join(released)
+    assert "9876" not in "".join(released)
+
+
+def test_stream_leak_guard_releases_unrelated_digits_after_non_digit_text() -> None:
+    guard = StreamLeakGuard(PROTECTED)
+
+    assert guard.feed("room 301 ") == ("room ", False)
+    assert guard.feed("is free") == ("301 is ", False)  # "free" may be an email prefix
+    assert guard.feed(". ") == ("free. ", False)
+    assert guard.flush() == ""
+
+
+def test_stream_leak_guard_flush_returns_held_safe_text() -> None:
+    guard = StreamLeakGuard(PROTECTED)
+
+    assert guard.feed("call 98765") == ("call ", False)
+    assert guard.flush() == "98765"
+    assert guard.flush() == ""
+
+
+def test_stream_leak_guard_holds_back_at_most_80_characters() -> None:
+    guard = StreamLeakGuard(PROTECTED)
+    text = "1 " * 100
+
+    safe, leaked = guard.feed(text)
+
+    assert not leaked
+    assert len(text) - len(safe) <= 80
+    assert safe == text[: len(safe)]
+
+
+def test_stream_leak_guard_never_releases_split_email() -> None:
+    protected = {"email": {"a.b@x.com"}}
+    guard = StreamLeakGuard(protected)
+
+    released, leaked = _run(guard, ["mail a.b", "@x.com"])
+
+    assert leaked
+    assert "a.b" not in "".join(released)
+    assert guard.leaked_count == 1
+
+
+def test_stream_leak_guard_holds_email_prefix_with_at_sign() -> None:
+    guard = StreamLeakGuard(PROTECTED)
+
+    safe, leaked = guard.feed("mail alice.smith@example.co")
+
+    assert not leaked
+    assert "alice" not in safe
+    assert safe == "mail "
+
+
+def test_stream_leak_guard_passes_ordinary_text_through() -> None:
+    guard = StreamLeakGuard(PROTECTED)
+    text = "The quick brown fox, 3 times. Done!"
+
+    released, leaked = _run(guard, list(text))
+
+    assert not leaked
+    assert "".join(released) == text
