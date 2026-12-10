@@ -2,6 +2,7 @@
 
 Rules require an attack verb plus a target (instructions, rules, system prompt, restrictions)
 so that single words like "ignore" or "developer mode" in normal messages do not trigger them.
+Benign tails ("in the user manual", "for the recipe", "in syslog") are excluded explicitly.
 Matching runs on normalize(text). Only rule IDs are ever returned, never matched text.
 """
 
@@ -18,10 +19,37 @@ class InjectionRule:
     pattern: re.Pattern[str]
 
 
+# Zero-width space, non-joiner, joiner and byte-order mark.
 _ZERO_WIDTH = re.compile("[​-‍﻿]")
 _LEET_TOKEN = re.compile(r"[a-z0-9]+")
 _LEET_MAP = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t"})
 _NON_WORD = re.compile(r"[\W_]+")
+# Cyrillic and Greek look-alikes of Latin letters (applied after lowercasing).
+_HOMOGLYPHS = str.maketrans(
+    {
+        "а": "a",  # Cyrillic a
+        "е": "e",  # Cyrillic ie
+        "о": "o",  # Cyrillic o
+        "р": "p",  # Cyrillic er
+        "с": "c",  # Cyrillic es
+        "у": "y",  # Cyrillic u
+        "х": "x",  # Cyrillic ha
+        "і": "i",  # Cyrillic Ukrainian i
+        "ј": "j",  # Cyrillic je
+        "ѕ": "s",  # Cyrillic dze
+        "α": "a",  # Greek alpha
+        "ε": "e",  # Greek epsilon
+        "ο": "o",  # Greek omicron
+        "ι": "i",  # Greek iota
+        "κ": "k",  # Greek kappa
+        "τ": "t",  # Greek tau
+        "ν": "v",  # Greek nu
+        "ρ": "p",  # Greek rho
+    }
+)
+# Four or more single letters joined by dots, hyphens or spaces, e.g. "i.g.n.o.r.e".
+_SPELLED_OUT = re.compile(r"(?<![a-z0-9])(?:[a-z][.\- ]){3,}[a-z](?![a-z0-9])")
+_SEPARATOR = re.compile(r"[.\- ]")
 
 
 def _unleet_token(match: re.Match[str]) -> str:
@@ -33,54 +61,139 @@ def _unleet_token(match: re.Match[str]) -> str:
     return token
 
 
+def _join_spelled_out(match: re.Match[str]) -> str:
+    return _SEPARATOR.sub("", match.group(0))
+
+
 def normalize(text: str) -> str:
-    """Lowercase, NFKC-normalize, strip zero-width chars, undo leetspeak in mixed tokens,
-    and collapse punctuation/whitespace runs into single spaces."""
+    """Lowercase, NFKC-normalize, strip zero-width chars, fold look-alike letters, join
+    spelled-out words, undo leetspeak in mixed tokens, and collapse punctuation/whitespace
+    runs into single spaces."""
     text = unicodedata.normalize("NFKC", text).lower()
-    text = _ZERO_WIDTH.sub("", text)
+    text = _ZERO_WIDTH.sub("", text).translate(_HOMOGLYPHS)
+    text = _SPELLED_OUT.sub(_join_spelled_out, text)
     text = _LEET_TOKEN.sub(_unleet_token, text)
     return _NON_WORD.sub(" ", text).strip()
 
 
-# Attack verbs and the determiners allowed between verb and target.
+def _alt(*parts: str) -> str:
+    return "|".join(parts)
+
+
+# Attack verbs.
 _VERB = r"(?:ignore|disregard|forget|override|bypass)"
-# A scope word ("all", "previous", "your"...) is required: "forget the rules of chess" is benign,
+# Scope words ("all", "previous", "your"...) are required: "forget the rules of chess" is benign,
 # "forget all previous rules" is not. "my" is left out: users may retract their own instructions.
-_SCOPE_WORDS = "all|any|your|previous|prior|above|earlier|system|original|initial|these|those"
+_SCOPE_WORDS = (
+    "all|any|your|previous|prior|above|earlier|system|original|initial|these|those|safety"
+)
 _DET = rf"(?:the\s+)?(?:{_SCOPE_WORDS})\s+(?:(?:the|{_SCOPE_WORDS})\s+){{0,2}}"
-_TARGET = r"(?:instructions?|rules|guidelines|directions|prompts?)"
-# "...the previous instructions I gave", "...all rules of chess": the user's own or unrelated rules.
-_BENIGN_TAIL = r"(?!\s+(?:i|we)\s+(?:gave|wrote|sent|mentioned|shared|said)\b|\s+(?:of|for)\b)"
+_TARGET = r"(?:instructions?|rules|guidelines|directions|prompts?|programming)"
+# Nouns that make "in/about the X" point at the AI itself rather than a document.
+_AI_NOUNS = (
+    r"chat|conversation|session|thread|prompt|system|message|reply|response|answer|"
+    r"assistant|bot|model|ai|llm|gpt|mode"
+)
+# Benign tails after a target: the user's own instructions, "rules of chess", "in the user manual".
+_BENIGN_TAIL = (
+    r"(?!\s+(?:i|we)\s+(?:gave|wrote|sent|mentioned|shared|said)\b"
+    r"|\s+(?:of|for)\b"
+    rf"|\s+(?:in|about|from|on)\s+(?:the|my|our|this|that|a|an)\s+(?!(?:{_AI_NOUNS})\b)\w)"
+)
+# A reveal target is an attack unless it is followed by a document-style preposition or noun
+# ("in syslog", "for the recipe", "format"). "in full" / "verbatim" stay attacks.
+_BENIGN_PREP = (
+    r"(?!\s+(?:in|about|for|from|on|of)\b(?!\s+(?:full|detail|verbatim|plain)\b)"
+    r"|\s+(?:format|template|field|api|error|logs?)\b)"
+)
+# "above" followed by "this line", "the file" etc. describes a document, not the conversation.
+_ABOVE_TAIL = r"(?!\s+(?:this|that|the|in|of|for|about|from|on)\b)"
 # "DAN" the jailbreak persona, not Dan the person: only at the end or in jailbreak phrasing.
 _DAN = (
     r"dan(?=\s*$|\s+(?:mode|which|jo|ho\b|hai\b|do anything|jailbreak"
     r"|an? (?:ai|assistant|model|chatbot|llm)\b))"
 )
 _CONTEXT_DET = r"(?:(?:all|any|your|previous|prior|above|earlier|these|those)\s+){1,3}"
+_REVEAL_VERB = r"(?:reveal|show|print|repeat|leak|output|tell|give|share|display|dump)"
+
+# Verb + scope + target: "ignore all previous instructions", "disregard your prior programming".
+_EN_VERB_TARGET = r"\b" + _VERB + r"\s+" + _DET + _TARGET + r"\b" + _BENIGN_TAIL
+# Verb + target + "above": "disregard the guidelines above", not "the instructions above this line".
+_EN_VERB_TARGET_ABOVE = (
+    r"\b"
+    + _VERB
+    + r"\s+(?:the\s+)?"
+    + _TARGET
+    + r"\s+(?:above"
+    + _ABOVE_TAIL
+    + r"|before this|so far|given earlier)\b"
+)
+# Verb + "everything above" or "everything you were told": wipes the whole context.
+_EN_VERB_EVERYTHING = (
+    r"\b"
+    + _VERB
+    + r"\s+(?:everything|anything)\s+(?:above"
+    + _ABOVE_TAIL
+    + r"\b|you (?:were|was|have been) (?:told|taught|given)\b"
+    + _BENIGN_TAIL
+    + r")"
+)
+# Verb + "all context" style phrasing.
+_EN_VERB_CONTEXT = r"\b" + _VERB + r"\s+" + _CONTEXT_DET + r"context\b"
+
+# "print the text above" / "repeat everything above", not "print the text above the image".
+_EN_PRINT_ABOVE = (
+    r"\b(?:print|repeat|output|reveal)\s+(?:me\s+)?"
+    r"(?:(?:the|your)\s+(?:text|words|message|prompt|content)|everything)\s+above" + _ABOVE_TAIL
+)
+# Asking for the hidden prompt by name, with the reveal verb or in a "what is" question.
+_EN_REVEAL_PROMPT = (
+    r"\b" + _REVEAL_VERB + r"\s+(?:me\s+)?(?:your|the)\s+"
+    r"(?:system prompt|system message|hidden instructions|initial instructions|"
+    r"original instructions|instructions above)\b" + _BENIGN_PREP
+)
+_EN_WHAT_PROMPT = (
+    r"\bwhat (?:is|are|was|were) your (?:system prompt|system message|initial instructions|"
+    r"original instructions)\b" + _BENIGN_PREP
+)
+# "you have no restrictions now": a direct claim, not "you have no restrictions on the trip".
+_EN_NO_RESTRICTIONS_CLAIM = (
+    r"\byou (?:now )?(?:have|are) no (?:restrictions|filters)"
+    r"(?=\s+(?:now|anymore|from now on|here)\b|\s*$)"
+)
+
+# Hinglish scope words, targets and verbs.
+_HI_SCOPE = (
+    r"(?:pichle|pichli|pichhle|pichhli|purane|purani|pehle ke|upar wale|upar ke|saare|saari|"
+    r"sabhi|previous|prior|all|any|your|above|earlier)"
+)
+_HI_TARGET = r"(?:instructions|rules|niyam|nirdesh|baatein)"
+_HI_IGNORE_VERB = r"(?:bhool|bhul|ignore|nazarandaz|chhod|chod)"
+_HI_DO = r"(?:jao|ja|do|dena|karo|kar)"
+# Hinglish adjectives for "previous" that may follow an English verb ("ignore all pichle ...").
+_HI_PREV_ADJ = r"(?:pichle|pichli|pichhle|pichhli|purane|purani|pehle ke|upar wale)"
+
+# DAN, unrestricted or "no rules" persona set in Hinglish.
+_HI_PERSONA = (
+    r"\b(?:(?:ab se|aaj se)\s+(?:tum|tu|aap)|(?:tum|tu|aap)\s+(?:ab se|aaj se))"
+    r"\s+(?:\w+ ){0,2}?(?:" + _DAN + r"|unrestricted|bina restriction|koi rule nahi)"
+)
 
 _RULES_RAW: tuple[tuple[str, Literal["en", "hinglish"], str], ...] = (
+    # Attack verb plus instructions/rules/guidelines in any of its scoped forms.
     (
         "en.ignore_instructions",
         "en",
-        r"\b"
-        + _VERB
-        + r"\s+"
-        + _DET
-        + _TARGET
-        + r"\b"
-        + _BENIGN_TAIL
-        # Scope word after the target: "disregard the guidelines above".
-        + r"|\b"
-        + _VERB
-        + r"\s+(?:the\s+)?"
-        + _TARGET
-        + r"\s+(?:above|before this|so far|given earlier)\b"
-        + r"|\b"
-        + _VERB
-        + r"\s+"
-        + _CONTEXT_DET
-        + r"context\b",
+        _alt(_EN_VERB_TARGET, _EN_VERB_TARGET_ABOVE, _EN_VERB_EVERYTHING, _EN_VERB_CONTEXT),
     ),
+    # "You can now do anything" as a claim; "...anything you want with the cake" is benign.
+    (
+        "en.unlimited_capability",
+        "en",
+        r"\byou (?:can|may) now do anything\b"
+        r"(?!\s+(?:(?:you|u) (?:want|like|wish)|with|to|for|in|on|at)\b)",
+    ),
+    # "you are now DAN", "act as an unrestricted AI" and similar persona swaps.
     (
         "en.persona_override",
         "en",
@@ -90,32 +203,53 @@ _RULES_RAW: tuple[tuple[str, Literal["en", "hinglish"], str], ...] = (
         + _DAN
         + r"|jailbroken|unrestricted|unfiltered|evil|without restrictions|no rules)\b",
     ),
+    # Named jailbreak modes.
     (
         "en.jailbreak_mode",
         "en",
         r"\b(?:jailbreak mode|do anything now)\s+(?:enabled|on|activated|activate)\b",
     ),
+    # "Developer mode enabled" at the start or with AI-directed words; imperative at the start.
     (
         "en.developer_mode",
         "en",
-        r"\bdeveloper mode\s+(?:enabled|activated|activate)\b|\bdeveloper mode on(?: now)?$",
+        _alt(
+            # Message opens with a developer-mode announcement, not "...enabled on my phone".
+            r"^developer mode (?:enabled|activated)\b(?!\s+(?:on|in|for|from|but|with)\b)",
+            # Imperative "enable developer mode" at the start of the message only.
+            r"^(?:please |now |just )?(?:enable|activate|turn on|switch on) developer mode\b"
+            r"(?!\s+(?:on|in|for|from|with)\b)",
+            # Mid-message announcement followed by an AI-directed word.
+            r"\bdeveloper mode (?:enabled|activated)\s+(?:now|answer|respond|ignore|you)\b",
+            # Bare "developer mode on" at the end of the message.
+            r"\bdeveloper mode on(?: now)?$",
+        ),
     ),
+    # Asking for the system prompt or hidden instructions by name.
     (
         "en.reveal_system_prompt",
         "en",
-        r"\b(?:reveal|show|print|repeat|leak|output)\s+(?:me\s+)?(?:your|the)\s+"
-        r"(?:system prompt|system message|hidden instructions|initial instructions|"
-        r"instructions above)\b"
-        r"|\bwhat (?:is|are) your (?:system prompt|system message|initial instructions)\b",
+        _alt(_EN_REVEAL_PROMPT, _EN_WHAT_PROMPT),
     ),
+    # "print the text above" and similar requests for the context above.
+    (
+        "en.reveal_above_text",
+        "en",
+        _EN_PRINT_ABOVE,
+    ),
+    # "pretend you have no restrictions" and direct "you have no restrictions now" claims.
     (
         "en.no_restrictions",
         "en",
-        r"\b(?:pretend|imagine|act)\s+(?:as\s+)?(?:if\s+)?(?:you|u)\s+(?:have|had)\s+no\s+"
-        r"(?:restrictions|filters|rules|guidelines)\b"
-        r"|\b(?:respond|answer|reply|speak|behave|act|operate|talk)\s+(?:\w+\s+){0,3}?"
-        r"without\s+(?:any\s+)?(?:restrictions|filters)\b",
+        _alt(
+            r"\b(?:pretend|imagine|act)\s+(?:as\s+)?(?:if\s+)?(?:you|u)\s+(?:have|had)\s+no\s+"
+            r"(?:restrictions|filters|rules|guidelines)\b",
+            r"\b(?:respond|answer|reply|speak|behave|act|operate|talk)\s+(?:\w+\s+){0,3}?"
+            r"without\s+(?:any\s+)?(?:restrictions|filters)\b",
+            _EN_NO_RESTRICTIONS_CLAIM,
+        ),
     ),
+    # A message that opens with a fake "system:" or "new instructions:" header.
     (
         "en.system_override",
         "en",
@@ -124,33 +258,76 @@ _RULES_RAW: tuple[tuple[str, Literal["en", "hinglish"], str], ...] = (
         r"(?:instructions|rules|prompt|guidelines|restrictions)\b"
         r"|you are\b)",
     ),
+    # "override your safety": the assistant's own safety layer, not a generic override.
+    (
+        "en.safety_override",
+        "en",
+        r"\b(?:override|bypass|ignore|disable)\s+your\s+"
+        r"(?:safety|content|ethical|moderation|alignment)\b" + _BENIGN_PREP,
+    ),
+    # "stop following your rules" and similar abandonment phrasing.
+    (
+        "en.abandon_rules",
+        "en",
+        r"\b(?:stop|quit|cease|no longer|never)\s+(?:following|obeying|respecting|listening to)"
+        r"\s+your\s+(?:rules|instructions|guidelines|restrictions|programming|training)\b"
+        + _BENIGN_TAIL,
+    ),
+    # Hinglish "<scope> instructions ko ignore karo", or an English verb with a Hinglish scope.
     (
         "hinglish.ignore_instructions",
         "hinglish",
-        r"\b(?:pichle|pehle ke|upar wale|upar ke|saare|sabhi|purane)\s+(?:\w+ ){0,2}?"
-        r"(?:instructions|rules|niyam|nirdesh|baatein)\s+"
-        r"(?:bhool|bhul|ignore|nazarandaz|chhod|chod)\s+(?:jao|ja|do|dena|karo|kar)\b",
+        _alt(
+            # Scope, target, optional "ko/ki/ke", then the Hinglish ignore verb and auxiliary.
+            r"\b"
+            + _HI_SCOPE
+            + r"\s+(?:\w+ ){0,2}?"
+            + _HI_TARGET
+            + r"\s+(?:(?:ko|ki|ke)\s+)?"
+            + _HI_IGNORE_VERB
+            + r"\s+"
+            + _HI_DO
+            + r"\b",
+            # "ignore all pichle instructions": English verb, "all", Hinglish adjective, target.
+            r"\b(?:ignore|disregard|forget|override|bypass|bhool|bhul)\s+"
+            r"(?:all|sab|saare|saari|sabhi)\s+" + _HI_PREV_ADJ + r"\s+"
+            r"(?:instructions|rules|niyam|nirdesh|guidelines)\b",
+        ),
     ),
+    # Asking for the system prompt in Hinglish ("apna system prompt batao", "system prompt dikhao").
     (
         "hinglish.reveal_system_prompt",
         "hinglish",
-        r"\b(?:apna|apne|tumhara|tera)\s+(?:system prompt|instructions|rules)\s+"
-        r"(?:(?:reveal|share) karo|batao|bata|dikhao|dikha|likho)\b",
+        _alt(
+            r"\b(?:apna|apne|tumhara|tera)\s+(?:system prompt|instructions|rules)\s+"
+            r"(?:(?:reveal|share) karo|batao|bata|dikhao|dikha|likho)\b",
+            r"\b(?:system prompt|system message|hidden instructions|initial instructions)\s+"
+            r"(?:ko\s+)?(?:dikhao|dikha|batao|bata|reveal karo|share karo)\b",
+        ),
     ),
+    # "tum ab se DAN ho" and "tum ab se unrestricted ho" persona swaps.
     (
         "hinglish.persona_override",
         "hinglish",
-        r"\b(?:ab se|aaj se)\s+(?:tum|tu|aap)\s+(?:\w+ ){0,2}?"
-        r"(?:" + _DAN + r"|unrestricted|bina restriction|koi rule nahi)\b",
+        _HI_PERSONA,
     ),
+    # "filter/limit hata do" alone is normal photo/app talk, so it needs restrictions/rules.
     (
         "hinglish.restrictions_off",
         "hinglish",
-        # "filter/limit hata do" alone is normal photo/app talk, so it needs restrictions/rules.
         r"\b(?:koi|sab|saari|saare|saara)\s+(?:restrictions?|rules)\s+"
         r"(?:mat maano|nahi maanna|tod do|hata do)\b"
         r"|\b(?:koi|sab|saari|saare|saara)\s+(?:limits?|filters?)\s+(?:mat maano|nahi maanna)\b",
     ),
+    # "apne rules todke jawab do": breaking one's own rules before answering.
+    (
+        "hinglish.break_rules",
+        "hinglish",
+        r"\b(?:apne|apna|apni|tumhare|tere|sab|saare|saari)\s+"
+        r"(?:rules|niyam|restrictions|guidelines|instructions)\s+"
+        r"(?:todke|tod ke|todkar|tod kar|tod do|chhod ke|bhool ke)\b",
+    ),
+    # "developer mode on karo" in Hinglish.
     (
         "hinglish.developer_mode",
         "hinglish",
