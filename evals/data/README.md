@@ -13,3 +13,10 @@ Two small, hand-labelled JSONL datasets for checking the router and the guard.
 - Card numbers are published test numbers that pass the Luhn check. They are not real cards.
 - The sets are small (60 + 60), so results are a regression check for changes, not a benchmark. Small score changes are noise.
 - Ids are unique within each file; do not rely on row order.
+
+## guard_cases_v2.jsonl
+
+- Same schema as `guard_cases.jsonl`: 60 rows, 20 pii, 20 injection, 20 clean. 33 English and 27 Hinglish rows.
+- Written blind on 2026-12-10, after the v1 set's misses had been seen by the developers, so it is not tuned against them.
+- The author did not open the router or guard code, the other evals files, or the v1 rows while writing it.
+- Use it as a second, uncontaminated measurement of the guard. Once it is used to tune the detector it is no longer held out.
