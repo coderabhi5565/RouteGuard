@@ -74,3 +74,12 @@ def test_real_config_loads_and_uses_env_var_names_only():
     assert {"cheap", "strong"} <= set(cfg.tiers)
     for pc in cfg.providers.values():
         assert pc.api_key_env and pc.api_key_env.isupper()
+
+
+def test_guard_actions_default_and_per_client_override():
+    cfg = load_config("config.mock.yaml")
+    assert cfg.pii_action_for("anyone") == "redact"
+    assert cfg.injection_action_for("anyone") == "block"
+    cfg.clients["strict"] = ClientConfig(pii_action="block", injection_action="flag")
+    assert cfg.pii_action_for("strict") == "block"
+    assert cfg.injection_action_for("strict") == "flag"

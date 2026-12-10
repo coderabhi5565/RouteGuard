@@ -58,8 +58,22 @@ class RateLimitConfig(BaseModel):
     requests_per_minute: int = 60
 
 
+PiiAction = Literal["redact", "block"]
+InjectionAction = Literal["block", "flag"]
+
+
+class GuardrailsConfig(BaseModel):
+    enabled: bool = True
+    # What to do when the prompt contains emails, phone numbers or card numbers.
+    pii_action: PiiAction = "redact"
+    # "flag" only logs the decision and lets the request through.
+    injection_action: InjectionAction = "block"
+
+
 class ClientConfig(BaseModel):
     requests_per_minute: int | None = None
+    pii_action: PiiAction | None = None
+    injection_action: InjectionAction | None = None
 
 
 class StatsConfig(BaseModel):
@@ -76,6 +90,7 @@ class AppConfig(BaseModel):
     rate_limit: RateLimitConfig = Field(default_factory=RateLimitConfig)
     clients: dict[str, ClientConfig] = Field(default_factory=dict)
     stats: StatsConfig = Field(default_factory=StatsConfig)
+    guardrails: GuardrailsConfig = Field(default_factory=GuardrailsConfig)
 
     @model_validator(mode="after")
     def _check_tiers(self) -> "AppConfig":
@@ -92,6 +107,18 @@ class AppConfig(BaseModel):
         if override and override.requests_per_minute is not None:
             return override.requests_per_minute
         return self.rate_limit.requests_per_minute
+
+    def pii_action_for(self, client: str) -> PiiAction:
+        override = self.clients.get(client)
+        if override and override.pii_action is not None:
+            return override.pii_action
+        return self.guardrails.pii_action
+
+    def injection_action_for(self, client: str) -> InjectionAction:
+        override = self.clients.get(client)
+        if override and override.injection_action is not None:
+            return override.injection_action
+        return self.guardrails.injection_action
 
 
 def load_config(path: str | Path) -> AppConfig:

@@ -55,3 +55,12 @@ clients: {}
 
 stats:
   window: 10000
+
+guardrails:
+  enabled: true
+  # Emails, phone numbers (incl. Indian formats) and card numbers in prompts:
+  # "redact" replaces them before the prompt leaves the gateway, "block" rejects the request.
+  pii_action: redact
+  # Prompt-injection phrases (English + Hinglish): "block" rejects, "flag" only logs.
+  injection_action: block
+  # Per-client overrides go under clients.<name>.pii_action / injection_action.
