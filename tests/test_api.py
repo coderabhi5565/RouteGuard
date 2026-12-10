@@ -163,6 +163,21 @@ def test_rate_limit_returns_429_with_retry_after_and_is_logged() -> None:
         assert stats["status_counts"]["ok"] == 2
 
 
+def test_rejections_in_one_window_log_a_single_rate_limited_row() -> None:
+    store = MemoryLogStore()
+    with serving(make_config(rpm=2), store) as client:
+        statuses = [
+            client.post("/v1/chat/completions", json=chat(), headers=AUTH) for _ in range(5)
+        ]
+        assert [r.status_code for r in statuses] == [200, 200, 429, 429, 429]
+        for rejected in statuses[2:]:
+            assert int(rejected.headers["Retry-After"]) >= 1
+        rows = asyncio.run(store.recent(100))
+    limited = [row for row in rows if row.status == "rate_limited"]
+    assert len(limited) == 1
+    assert [row.status for row in rows].count("ok") == 2
+
+
 def test_fallback_sets_fallback_header() -> None:
     with serving(make_config(failing=frozenset({"mock_a"}))) as client:
         resp = client.post("/v1/chat/completions", json=chat(model="cheap"), headers=AUTH)

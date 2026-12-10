@@ -27,7 +27,11 @@ async def chat_completions(request: Request, client: str = Depends(require_clien
         "X-RateLimit-Remaining": str(decision.remaining),
     }
     if not decision.allowed:
-        await state.gateway.log_rejection(client, "unknown", "rate_limited", 429, "rate_limited")
+        # One row per client per window at most, so a client over its limit can't flood the log.
+        if state.rejection_throttle.should_log(client, state.clock.now()):
+            await state.gateway.log_rejection(
+                client, "unknown", "rate_limited", 429, "rate_limited"
+            )
         return openai_error(
             429,
             "rate limit exceeded; retry after the time in Retry-After",
@@ -89,6 +93,7 @@ async def _parse_request(request: Request, state: AppState, client: str) -> Chat
 
 
 async def _log_bad_request(state: AppState, client: str, requested: str) -> None:
+    # Not throttled: it runs after the rate limit, so at most rpm rows per client per window.
     await state.gateway.log_rejection(client, requested, "bad_request", 400, "invalid_request")
 
 

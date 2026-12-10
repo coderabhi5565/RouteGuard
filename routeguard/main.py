@@ -9,6 +9,7 @@ import httpx
 from fastapi import FastAPI
 
 from routeguard.api import chat, dashboard, health, stats
+from routeguard.api.throttle import RejectionLogThrottle
 from routeguard.app_state import AppState
 from routeguard.breaker import BreakerRegistry
 from routeguard.cache import MemoryCache, RedisCache
@@ -116,6 +117,8 @@ async def _build_state(
         rate_limiter=limiter,
         breakers=breakers,
         log_store=log_store,
+        clock=clock,
+        rejection_throttle=RejectionLogThrottle(),
         tier_providers=tier_providers,
         skipped_providers=skipped,
         closers=closers,
