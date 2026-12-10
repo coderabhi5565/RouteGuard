@@ -9,11 +9,12 @@ from typing import Any
 
 import asyncpg
 
-from routeguard.storage.models import RequestLog
+from routeguard.storage.models import GuardEvent, RequestLog
 
 logger = logging.getLogger(__name__)
 
 _COLUMNS: tuple[str, ...] = tuple(f.name for f in fields(RequestLog))
+_GUARD_COLUMNS: tuple[str, ...] = tuple(f.name for f in fields(GuardEvent))
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS request_logs (
@@ -37,6 +38,17 @@ CREATE TABLE IF NOT EXISTS request_logs (
     stream BOOLEAN NOT NULL
 );
 CREATE INDEX IF NOT EXISTS request_logs_ts_idx ON request_logs (ts DESC);
+CREATE TABLE IF NOT EXISTS guard_events (
+    id TEXT PRIMARY KEY,
+    ts TIMESTAMPTZ NOT NULL,
+    request_id TEXT NOT NULL,
+    client TEXT NOT NULL,
+    guard TEXT NOT NULL,
+    action TEXT NOT NULL,
+    count INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS guard_events_ts_idx ON guard_events (ts DESC);
+CREATE INDEX IF NOT EXISTS guard_events_request_id_idx ON guard_events (request_id);
 """
 
 _INSERT = (
@@ -44,6 +56,13 @@ _INSERT = (
     f"VALUES ({', '.join(f'${i}' for i in range(1, len(_COLUMNS) + 1))})"
 )
 _SELECT_RECENT = f"SELECT {', '.join(_COLUMNS)} FROM request_logs ORDER BY ts DESC LIMIT $1"
+_GUARD_INSERT = (
+    f"INSERT INTO guard_events ({', '.join(_GUARD_COLUMNS)}) "
+    f"VALUES ({', '.join(f'${i}' for i in range(1, len(_GUARD_COLUMNS) + 1))})"
+)
+_SELECT_RECENT_GUARD = (
+    f"SELECT {', '.join(_GUARD_COLUMNS)} FROM guard_events ORDER BY ts DESC LIMIT $1"
+)
 
 
 def _to_row(record: RequestLog) -> tuple[Any, ...]:
@@ -56,6 +75,18 @@ def _from_row(row: asyncpg.Record) -> RequestLog:
     data = dict(row)
     data["ts"] = data["ts"].timestamp()
     return RequestLog(**data)
+
+
+def _guard_to_row(event: GuardEvent) -> tuple[Any, ...]:
+    data = asdict(event)
+    data["ts"] = datetime.fromtimestamp(event.ts, UTC)
+    return tuple(data[name] for name in _GUARD_COLUMNS)
+
+
+def _guard_from_row(row: asyncpg.Record) -> GuardEvent:
+    data = dict(row)
+    data["ts"] = data["ts"].timestamp()
+    return GuardEvent(**data)
 
 
 class PostgresLogStore:
@@ -86,6 +117,19 @@ class PostgresLogStore:
     async def count(self) -> int:
         async with self._pool.acquire() as conn:
             return int(await conn.fetchval("SELECT count(*) FROM request_logs"))
+
+    async def write_guard_event(self, event: GuardEvent) -> None:
+        # Same policy as write(): a guard bookkeeping failure must not fail the request.
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(_GUARD_INSERT, *_guard_to_row(event))
+        except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError) as exc:
+            logger.warning("failed to write guard event %s: %s", event.id, exc)
+
+    async def recent_guard_events(self, limit: int) -> list[GuardEvent]:
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(_SELECT_RECENT_GUARD, limit)
+        return [_guard_from_row(row) for row in rows]
 
     async def close(self) -> None:
         await self._pool.close()

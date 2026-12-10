@@ -31,6 +31,23 @@ class RequestLog:
     stream: bool
 
 
+@dataclass
+class GuardEvent:
+    """One row per guardrail decision on a request.
+
+    Must never hold matched text (no PII values, no prompt or completion fragments).
+    Only the guard type, the action taken and the match count may be recorded.
+    """
+
+    id: str  # uuid4 hex
+    ts: float  # epoch seconds
+    request_id: str  # RequestLog.id of the request this decision belongs to
+    client: str
+    guard: str  # GuardType value, e.g. "pii_email", "injection", "output_leak"
+    action: str  # GuardAction value: "redact" | "block" | "flag"
+    count: int  # number of matches
+
+
 def estimate_cost(
     prompt_tokens: int,
     completion_tokens: int,
